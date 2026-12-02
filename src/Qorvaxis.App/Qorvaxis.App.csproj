@@ -12,7 +12,12 @@
     <Description>Qorvaxis — Network Security Monitor</Description>
     <Authors>Aaron Paronda</Authors>
     <Version>1.0.0</Version>
+    <ApplicationIcon>Assets\qorvaxis.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\qorvaxis.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Qorvaxis.Core\Qorvaxis.Core.csproj" />

@@ -25,6 +25,23 @@
     <SolidColorBrush x:Key="AccentInkBrush" Color="#04121A" />
     <SolidColorBrush x:Key="VioletBrush" Color="#9B8CFF" />
 
+    <!-- Brand: cyan -> blue -> violet, used by the logo and wordmark -->
+    <LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#4FE8F2" Offset="0" />
+        <GradientStop Color="#4C7DFF" Offset="0.5" />
+        <GradientStop Color="#B06BFF" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrandTextBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#8FF3FA" Offset="0" />
+        <GradientStop Color="#6C9BFF" Offset="0.55" />
+        <GradientStop Color="#B98CFF" Offset="1" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="BrandIrisBrush" GradientOrigin="0.4,0.4" Center="0.4,0.4" RadiusX="0.7" RadiusY="0.7">
+        <GradientStop Color="#C9FBFF" Offset="0" />
+        <GradientStop Color="#4FE8F2" Offset="0.5" />
+        <GradientStop Color="#4C7DFF" Offset="1" />
+    </RadialGradientBrush>
+
     <SolidColorBrush x:Key="GoodBrush" Color="#4ADE9A" />
     <SolidColorBrush x:Key="GoodTextBrush" Color="#8FEFC4" />
     <SolidColorBrush x:Key="GoodBgBrush" Color="#0F2A22" />
