@@ -1,0 +1,263 @@
+<UserControl x:Class="Qorvaxis.App.Views.ScannerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:ScannerViewModel}"
+             d:DesignWidth="1040"
+             d:DesignHeight="760">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24,28,28">
+
+            <!-- ===== Title and scan controls ===== -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,24,0" VerticalAlignment="Bottom">
+                    <TextBlock Style="{StaticResource H1}" Text="Scanner" />
+                    <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Find every device on the network and the ports (services) it has open." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Target (IP or subnet)" />
+                        <TextBox Style="{StaticResource DarkTextBox}" Width="190" Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Target IP or subnet" />
+                    </StackPanel>
+                    <Button Style="{StaticResource PrimaryButton}" Margin="12,0,0,0" VerticalAlignment="Bottom" Content="Start scan" Command="{Binding StartScanCommand}" IsDefault="True" />
+                    <Button Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" VerticalAlignment="Bottom" Content="Stop" Command="{Binding StopScanCommand}" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== Options ===== -->
+            <DockPanel Margin="0,14,0,0" LastChildFill="False">
+                <CheckBox DockPanel.Dock="Left" Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center" IsChecked="{Binding IncludePorts}">
+                    <TextBlock>
+                        <Run Text="Also check common TCP ports (" /><Run Text="{Binding CommonPortCount, Mode=OneWay}" /><Run Text=" ports)" />
+                    </TextBlock>
+                </CheckBox>
+                <TextBlock DockPanel.Dock="Left" Margin="20,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextFaintBrush}" Text="{Binding TargetSummary}" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Forget known devices" Command="{Binding ResetBaselineCommand}" ToolTip="Clears the device inventory. Your next scan becomes the new baseline." />
+            </DockPanel>
+
+            <TextBlock Margin="0,10,0,0" Foreground="{StaticResource DangerTextBrush}" Style="{StaticResource CollapseIfEmpty}" Text="{Binding TargetError}" />
+
+            <!-- ===== Scope guard: shown when the target is outside this PC and the lab ===== -->
+            <Border Margin="0,12,0,0" Padding="14,12" CornerRadius="12" BorderThickness="1"
+                    Background="{StaticResource WarnPanelBrush}" BorderBrush="{StaticResource WarnLineBrush}"
+                    Visibility="{Binding NeedsAuthorization, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource WarnSoftBrush}">
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource WarnTextBrush}" Text="Outside your safe scope." /><Run Text=" This target is not this PC or your home lab (" /><Run Text="{Binding SafeScopeText, Mode=OneWay}" /><Run Text="). Scanning a network you don't own, or don't have written permission to test, can break company policy or the law, and it's how many real attacks begin." />
+                    </TextBlock>
+                    <CheckBox Margin="0,10,0,0" Style="{StaticResource DarkCheckBox}" Content="I own this network or have written permission to scan it" IsChecked="{Binding IsAuthorized}" />
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Progress ===== -->
+            <Grid Margin="0,18,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressBar Style="{StaticResource ThinProgress}" VerticalAlignment="Center" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" />
+                <TextBlock Grid.Column="1" Margin="12,0,0,0" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="{Binding ProgressCounter}" />
+            </Grid>
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource Muted}" FontSize="12.5" Text="{Binding ProgressText}" />
+
+            <!-- ===== Stat cards ===== -->
+            <UniformGrid Margin="0,16,0,0" Columns="4">
+                <Border Style="{StaticResource Card}" Margin="0,0,7,0">
+                    <StackPanel>
+                        <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Devices found" />
+                        <TextBlock Style="{StaticResource StatNumber}" Text="{Binding DevicesFound}" />
+                    </StackPanel>
+                </Border>
+                <Border Margin="7,0,7,0">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasNewDevices}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource DangerPanelBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource DangerLineBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="New since last scan" />
+                        <TextBlock Text="{Binding NewDevices}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource StatNumber}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasNewDevices}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="7,0,7,0">
+                    <StackPanel>
+                        <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Open ports" />
+                        <TextBlock Style="{StaticResource StatNumber}" Text="{Binding OpenPortCount}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="7,0,0,0">
+                    <StackPanel>
+                        <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Last scan" />
+                        <TextBlock Style="{StaticResource StatNumber}" Text="{Binding LastScan}" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- ===== Results table ===== -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="0" Background="{StaticResource PanelAltBrush}">
+                <StackPanel>
+                    <Grid Margin="16,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1.6*" />
+                            <ColumnDefinition Width="100" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource ColumnHeader}" Text="STATUS" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeader}" Text="IP ADDRESS" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeader}" Text="MAC ADDRESS" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeader}" Text="DEVICE" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource ColumnHeader}" Text="OPEN PORTS" />
+                        <TextBlock Grid.Column="5" Style="{StaticResource ColumnHeader}" Text="FIRST SEEN" />
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{Binding Results}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Row" Padding="16,12" BorderBrush="{StaticResource RowLineBrush}" BorderThickness="0,1,0,0" Background="Transparent">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="160" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="1.6*" />
+                                            <ColumnDefinition Width="100" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{StaticResource GoodBrush}" />
+                                            <TextBlock x:Name="Status" Margin="8,0,0,0" FontSize="12.5" Foreground="{StaticResource GoodTextBrush}" Text="{Binding StatusLabel}" />
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Column="1" Style="{StaticResource Mono}" Text="{Binding Ip}" />
+                                        <TextBlock Grid.Column="2" Style="{StaticResource Mono}" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" Text="{Binding Mac}" />
+
+                                        <StackPanel Grid.Column="3" Margin="0,0,12,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DeviceName}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource TextFaintBrush}" Text="{Binding Reachability}" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                            <ItemsControl ItemsSource="{Binding Ports}" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border x:Name="Chip" Margin="0,2,6,2" Padding="8,3" CornerRadius="6" BorderThickness="1"
+                                                                Background="{StaticResource GoodBgBrush}" BorderBrush="{StaticResource GoodLineBrush}"
+                                                                ToolTip="{Binding Tooltip}">
+                                                            <TextBlock x:Name="ChipText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource GoodTextBrush}" Text="{Binding Label}" />
+                                                        </Border>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsRisky}" Value="True">
+                                                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource DangerBgBrush}" />
+                                                                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource DangerLineBrush}" />
+                                                                <Setter TargetName="ChipText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock FontSize="12.5" Foreground="{StaticResource TextFaintBrush}" Style="{StaticResource CollapseIfEmpty}" Text="{Binding PortsEmptyText}" />
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Column="5" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" Text="{Binding FirstSeen}" />
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{StaticResource DangerRowBrush}" />
+                                        <Setter TargetName="Dot" Property="Fill" Value="{StaticResource DangerBrush}" />
+                                        <Setter TargetName="Status" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Border Padding="16,14,16,18" BorderBrush="{StaticResource RowLineBrush}" BorderThickness="0,1,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasResults}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="13" Text="No devices yet. Enter a target and press Start scan." />
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== New device warning ===== -->
+            <Border Margin="0,16,0,0" Padding="16,14" CornerRadius="12" BorderThickness="1"
+                    Background="{StaticResource DangerPanelBrush}" BorderBrush="{StaticResource DangerLineBrush}"
+                    Visibility="{Binding HasNewDevices, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Path DockPanel.Dock="Left" Width="18" Height="18" Margin="0,1,12,0" VerticalAlignment="Top" Stretch="Uniform"
+                          Stroke="{StaticResource DangerTextBrush}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M12,3 L21,19 H3 Z M12,10 V14 M12,17 V17.01" />
+                    <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource DangerSoftBrush}" Text="{Binding NewDeviceBanner}" />
+                </DockPanel>
+            </Border>
+
+            <!-- ===== Learning panel ===== -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Background="{StaticResource PanelAltBrush}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource H2}" Text="What's happening on the wire" />
+                    <TextBlock Margin="0,10,0,0" Style="{StaticResource Muted}" FontSize="13" LineHeight="21">
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="1 · Ping (ICMP Echo Request)." />
+                        <Run Text="Sent to every address. An Echo Reply means the host is up. Windows PCs block ping by default, so silence doesn't always mean nobody is there." />
+                        <LineBreak />
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="2 · ARP request." />
+                        <Run Text="&quot;Who has this IP? Tell me your MAC.&quot; Works only on your own subnet, and catches hosts that block ping." />
+                        <LineBreak />
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="3 · TCP connect to each common port." />
+                        <Run Text="SYN → SYN-ACK means open. RST means closed. No answer means a firewall filtered it. The connection is closed straight away." />
+                        <LineBreak />
+                        <Run FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Text="4 · Reverse DNS (PTR) lookup." />
+                        <Run Text="Asks DNS for the hostname that belongs to the IP." />
+                    </TextBlock>
+                    <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="8" Background="{StaticResource DeepBrush}">
+                        <StackPanel>
+                            <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Watch it in Wireshark while you scan (display filter):" />
+                            <TextBox Margin="0,6,0,0" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="{StaticResource AccentBrush}"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="13" Text="icmp || arp || tcp.flags.syn == 1" />
+                            <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextFaintBrush}"
+                                       Text="Scanning 127.0.0.1? Capture on Wireshark's &quot;Adapter for loopback traffic capture&quot;, because loopback traffic never touches a real network card." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

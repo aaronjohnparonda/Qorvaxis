@@ -1,0 +1,52 @@
+<UserControl x:Class="Qorvaxis.App.Views.DeviceConfigView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:DeviceConfigViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24,28,28">
+            <TextBlock Style="{StaticResource H1}" Text="Device Config" />
+            <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Back up Cisco configs over SSH, see what changed, and audit them against a hardening checklist." />
+
+            <Border Style="{StaticResource PreviewBanner}">
+                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PreviewTextBrush}">
+                    <Run FontWeight="SemiBold" Text="Preview · goes live in Phase 3." />
+                    <Run Text="First you'll harden a real Cisco router by hand (SSHv2, password encryption, no Telnet). Then Qorvaxis logs in over SSH, backs up show run, and checks it automatically. Sample audit below." />
+                </TextBlock>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Background="{StaticResource PanelAltBrush}">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource HeadFont}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource WarnTextBrush}" Text="{Binding Score}" />
+                        <TextBlock Style="{StaticResource H2}" VerticalAlignment="Center" Text="Hardening audit · R1 (sample)" />
+                    </DockPanel>
+                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding Checks}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="0,9" BorderBrush="#141B36" BorderThickness="0,1,0,0">
+                                    <DockPanel>
+                                        <Border x:Name="Badge" Width="54" Padding="0,3" CornerRadius="6" DockPanel.Dock="Left" Background="{StaticResource GoodBgBrush}">
+                                            <TextBlock x:Name="BadgeText" HorizontalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource GoodTextBrush}" Text="{Binding Result}" />
+                                        </Border>
+                                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextFaintBrush}" Text="{Binding Command}" />
+                                        <TextBlock Margin="12,0,12,0" VerticalAlignment="Center" Text="{Binding Rule}" />
+                                    </DockPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Passed}" Value="False">
+                                        <Setter TargetName="Badge" Property="Background" Value="{StaticResource DangerBgBrush}" />
+                                        <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,54 @@
+<UserControl x:Class="Qorvaxis.App.Views.AlertsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:AlertsViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24,28,28">
+            <TextBlock Style="{StaticResource H1}" Text="Alerts" />
+            <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Suspicious activity detected from logs and scans, with the evidence and what to do next." />
+
+            <Border Style="{StaticResource PreviewBanner}">
+                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PreviewTextBrush}">
+                    <Run FontWeight="SemiBold" Text="Preview · goes live in Phase 4." />
+                    <Run Text="You'll attack your own lab from Kali (nmap, hydra) and Qorvaxis will raise these alerts from the real logs and scans. Then you'll stop the attack with an ACL. Sample alerts below." />
+                </TextBlock>
+            </Border>
+
+            <ItemsControl Margin="0,16,0,0" ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border x:Name="Card" Margin="0,0,0,10" Padding="16,14" CornerRadius="12" BorderThickness="1"
+                                Background="{StaticResource PanelAltBrush}" BorderBrush="{StaticResource LineBrush}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="{Binding Time}" />
+                                    <Border x:Name="Badge" HorizontalAlignment="Left" Padding="8,2" CornerRadius="6" Background="{StaticResource InfoBgBrush}">
+                                        <TextBlock x:Name="BadgeText" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InfoTextBrush}" Text="{Binding Severity}" />
+                                    </Border>
+                                </DockPanel>
+                                <TextBlock Margin="0,8,0,0" FontSize="15" FontWeight="SemiBold" Text="{Binding Title}" />
+                                <TextBlock Margin="0,4,0,0" FontSize="13" Foreground="#C9CEE3" TextWrapping="Wrap" Text="{Binding Detail}" />
+                            </StackPanel>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Severity}" Value="HIGH">
+                                <Setter TargetName="Card" Property="Background" Value="#1C0E16" />
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource DangerBrush}" />
+                                <Setter TargetName="Badge" Property="Background" Value="{StaticResource DangerBgBrush}" />
+                                <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Severity}" Value="MEDIUM">
+                                <Setter TargetName="Badge" Property="Background" Value="{StaticResource WarnBgBrush}" />
+                                <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource WarnTextBrush}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

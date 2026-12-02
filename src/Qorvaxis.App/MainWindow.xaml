@@ -1,0 +1,139 @@
+<Window x:Class="Qorvaxis.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Qorvaxis — Network Security Monitor"
+        Width="1280"
+        Height="820"
+        MinWidth="1000"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}"
+        FontSize="14">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== Header ===== -->
+        <Border Background="{StaticResource HeaderBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="24,14">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <!-- Logo: a planet with an orbit ring -->
+                    <Canvas Width="34" Height="34" VerticalAlignment="Center">
+                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="30" Height="30" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.5" />
+                        <Ellipse Canvas.Left="2" Canvas.Top="11.5" Width="30" Height="11" Stroke="{StaticResource VioletBrush}" StrokeThickness="1.5" RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform Angle="-25" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                        <Ellipse Canvas.Left="12" Canvas.Top="12" Width="10" Height="10" Fill="{StaticResource AccentBrush}" />
+                    </Canvas>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="QORVAXIS" FontFamily="{StaticResource HeadFont}" FontWeight="Bold" FontSize="18" />
+                        <TextBlock Text="Network Security Monitor" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Border CornerRadius="999" Padding="12,6" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#0C1F22" />
+                                <Setter Property="BorderBrush" Value="#1F3B3A" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                        <Setter Property="Background" Value="#0C1B26" />
+                                        <Setter Property="BorderBrush" Value="#1F4250" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource GoodBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Margin="8,0,0,0" FontSize="12.5" Text="{Binding StatusText}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource GoodTextBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" Text="{Binding Clock}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Sidebar ===== -->
+            <Border Background="{StaticResource NavBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="14,20">
+                <DockPanel>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,12,12,0">
+                        <TextBlock Text="v0.1 · by Aaron Paronda" FontSize="11.5" Foreground="{StaticResource TextFaintBrush}" />
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="MODULES" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="12,0,0,10" />
+
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" IsChecked="True" Command="{Binding NavigateCommand}" CommandParameter="Scanner" AutomationProperties.Name="Scanner">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="M12,3 A9,9 0 1 1 11.99,3 Z M12,8 A4,4 0 1 1 11.99,8 Z M12,3 V6 M12,18 V21 M3,12 H6 M18,12 H21" />
+                                <TextBlock Text="Scanner" Margin="12,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Command="{Binding NavigateCommand}" CommandParameter="Logs" AutomationProperties.Name="Logs">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="M4,6 H20 M4,12 H20 M4,18 H14" />
+                                <TextBlock Text="Logs" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Phase 2" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextFaintBrush}" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Command="{Binding NavigateCommand}" CommandParameter="DeviceConfig" AutomationProperties.Name="Device Config">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="M4.5,4 H19.5 A1.5,1.5 0 0 1 21,5.5 V8.5 A1.5,1.5 0 0 1 19.5,10 H4.5 A1.5,1.5 0 0 1 3,8.5 V5.5 A1.5,1.5 0 0 1 4.5,4 Z M4.5,14 H19.5 A1.5,1.5 0 0 1 21,15.5 V18.5 A1.5,1.5 0 0 1 19.5,20 H4.5 A1.5,1.5 0 0 1 3,18.5 V15.5 A1.5,1.5 0 0 1 4.5,14 Z M7,7 H7.01 M7,17 H7.01" />
+                                <TextBlock Text="Device Config" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Phase 3" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextFaintBrush}" />
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Command="{Binding NavigateCommand}" CommandParameter="Alerts" AutomationProperties.Name="Alerts">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource NavIcon}" Data="M12,3 L21,19 H3 Z M12,10 V14 M12,17 V17.01" />
+                                <TextBlock Text="Alerts" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Phase 4" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextFaintBrush}" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== Current page ===== -->
+            <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" Focusable="False" />
+        </Grid>
+    </Grid>
+</Window>

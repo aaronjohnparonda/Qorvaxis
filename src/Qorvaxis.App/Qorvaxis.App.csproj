@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Qorvaxis.App</RootNamespace>
+    <AssemblyName>Qorvaxis</AssemblyName>
+    <Product>Qorvaxis</Product>
+    <Description>Qorvaxis — Network Security Monitor</Description>
+    <Authors>Aaron Paronda</Authors>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Qorvaxis.Core\Qorvaxis.Core.csproj" />
+  </ItemGroup>
+
+</Project>

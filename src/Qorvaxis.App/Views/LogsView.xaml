@@ -1,0 +1,70 @@
+<UserControl x:Class="Qorvaxis.App.Views.LogsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:LogsViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24,28,28">
+            <TextBlock Style="{StaticResource H1}" Text="Logs" />
+            <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Live messages from routers, switches and servers, collected in one place." />
+
+            <Border Style="{StaticResource PreviewBanner}">
+                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PreviewTextBrush}">
+                    <Run FontWeight="SemiBold" Text="Preview · goes live in Phase 2." />
+                    <Run Text="First you'll send real syslog messages by hand from Ubuntu and a Cisco router. Then Qorvaxis becomes a syslog server listening on UDP port 514. Sample data below." />
+                </TextBlock>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="0" Background="{StaticResource DeepBrush}">
+                <StackPanel>
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource ColumnHeader}" Text="TIME" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeader}" Text="SEVERITY" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeader}" Text="SOURCE" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeader}" Text="MESSAGE" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="16,9" BorderBrush="#111832" BorderThickness="0,1,0,0">
+                                    <Grid TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="12.5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96" />
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Foreground="{StaticResource TextMutedBrush}" Text="{Binding Time}" />
+                                        <TextBlock x:Name="Sev" Grid.Column="1" Foreground="{StaticResource NavTextBrush}" Text="{Binding Severity}" />
+                                        <TextBlock Grid.Column="2" Foreground="#C9CEE3" Text="{Binding Source}" />
+                                        <TextBlock Grid.Column="3" TextWrapping="Wrap" Text="{Binding Message}" />
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Severity}" Value="ERROR">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Severity}" Value="WARNING">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource WarnTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Severity}" Value="INFO">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
