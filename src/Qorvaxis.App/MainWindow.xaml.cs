@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -16,6 +17,8 @@ public partial class MainWindow : Window
         DataContext = new MainViewModel();
         SourceInitialized += (_, _) => ApplyDarkTitleBar();
     }
+
+    private void OnClosing(object? sender, CancelEventArgs e) => (DataContext as MainViewModel)?.Shutdown();
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

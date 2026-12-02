@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows.Input;
+using Qorvaxis.Core.Common;
+using Qorvaxis.Core.Detection;
 using Qorvaxis.Core.Inventory;
 using Qorvaxis.Core.Networking;
 using Qorvaxis.Core.Scanning;
@@ -12,6 +14,8 @@ public sealed class ScannerViewModel : ObservableObject
 {
     private readonly HostScanner _scanner = new();
     private readonly DeviceInventory _inventory = new(DeviceInventory.DefaultPath);
+    private readonly AlertEngine _engine;
+    private readonly AppSettings _settings;
     private CancellationTokenSource? _cancellation;
 
     private string _target = "127.0.0.1";
@@ -28,8 +32,11 @@ public sealed class ScannerViewModel : ObservableObject
     private string _lastScan = "—";
     private string _newDeviceBanner = string.Empty;
 
-    public ScannerViewModel()
+    public ScannerViewModel(AlertEngine engine, AppSettings settings)
     {
+        _engine = engine;
+        _settings = settings;
+        _target = string.IsNullOrWhiteSpace(settings.LastScanTarget) ? "127.0.0.1" : settings.LastScanTarget;
         StartScanCommand = new AsyncRelayCommand(StartScanAsync, CanStartScan);
         StopScanCommand = new RelayCommand(_ => _cancellation?.Cancel(), _ => IsScanning);
         ResetBaselineCommand = new RelayCommand(_ => ResetBaseline(), _ => !IsScanning);
@@ -222,10 +229,18 @@ public sealed class ScannerViewModel : ObservableObject
         });
 
         Stopwatch stopwatch = Stopwatch.StartNew();
+        AppAuditLog.Write($"Scan started: {range} ({mode})" + (NeedsAuthorization ? " [outside safe scope, user confirmed authorization]" : string.Empty));
+        _settings.LastScanTarget = Target;
+        _settings.Save();
         try
         {
             IReadOnlyList<DiscoveredHost> hosts = await _scanner.ScanAsync(range, mode, progress, cancellation.Token);
-            InventoryReport report = await Task.Run(() => _inventory.Reconcile(hosts, DateTime.UtcNow));
+            InventoryReport report = await Task.Run(() =>
+            {
+                InventoryReport r = _inventory.Reconcile(hosts, DateTime.UtcNow);
+                _engine.ProcessScan(r, DateTime.Now); // new devices, MAC changes, risky services → Alerts
+                return r;
+            });
 
             foreach (InventoryEntry entry in report.Entries)
             {
@@ -245,6 +260,7 @@ public sealed class ScannerViewModel : ObservableObject
                   + "Is each one expected? An unknown device is one of the first signs of an intruder.";
 
             ProgressText = $"Done in {stopwatch.Elapsed.TotalSeconds:0.0} s. {DevicesFound} device(s) answered.";
+            AppAuditLog.Write($"Scan finished: {range}, {DevicesFound} device(s), {NewDevices} new, {OpenPortCount} open port(s)");
             if (report.IsBaseline && DevicesFound > 0)
             {
                 ProgressText += " This first scan is now your baseline: future scans will flag any device not seen before.";
@@ -275,6 +291,7 @@ public sealed class ScannerViewModel : ObservableObject
     private void ResetBaseline()
     {
         _inventory.Clear();
+        AppAuditLog.Write("Device inventory cleared (new baseline on next scan)");
         NewDevices = 0;
         NewDeviceBanner = string.Empty;
         ProgressText = "Known devices cleared. Your next scan becomes the new baseline.";

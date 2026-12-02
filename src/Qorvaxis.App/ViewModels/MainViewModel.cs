@@ -1,11 +1,17 @@
 using System.ComponentModel;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Qorvaxis.Core.Common;
+using Qorvaxis.Core.Detection;
 using Qorvaxis.Core.Networking;
+using Qorvaxis.Ssh;
 
 namespace Qorvaxis.App.ViewModels;
 
-/// <summary>The main window: navigation between modules, the status pill and the clock.</summary>
+/// <summary>
+/// The main window: creates the shared services, switches between modules, and shows the
+/// overall status (scanning, threat level, syslog listener) in the header.
+/// </summary>
 public sealed class MainViewModel : ObservableObject
 {
     private readonly DispatcherTimer _clockTimer;
@@ -14,6 +20,14 @@ public sealed class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        Settings = AppSettings.Load();
+        Engine = new AlertEngine();
+
+        Scanner = new ScannerViewModel(Engine, Settings);
+        Logs = new LogsViewModel(Engine, Settings);
+        DeviceConfig = new DeviceConfigViewModel(new SshDeviceConnector(), Engine);
+        Alerts = new AlertsViewModel(Engine);
+
         _currentPage = Scanner;
 
         NavigateCommand = new RelayCommand(page => CurrentPage = (page as string) switch
@@ -24,20 +38,28 @@ public sealed class MainViewModel : ObservableObject
             _ => Scanner,
         });
 
-        Scanner.PropertyChanged += OnScannerChanged;
+        Scanner.PropertyChanged += OnChildChanged;
+        Logs.PropertyChanged += OnChildChanged;
+        Alerts.PropertyChanged += OnChildChanged;
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += (_, _) => Clock = DateTime.Now.ToString("HH:mm:ss");
         _clockTimer.Start();
+
+        AppAuditLog.Write("Qorvaxis started");
     }
 
-    public ScannerViewModel Scanner { get; } = new();
+    public AppSettings Settings { get; }
 
-    public LogsViewModel Logs { get; } = new();
+    public AlertEngine Engine { get; }
 
-    public DeviceConfigViewModel DeviceConfig { get; } = new();
+    public ScannerViewModel Scanner { get; }
 
-    public AlertsViewModel Alerts { get; } = new();
+    public LogsViewModel Logs { get; }
+
+    public DeviceConfigViewModel DeviceConfig { get; }
+
+    public AlertsViewModel Alerts { get; }
 
     public ICommand NavigateCommand { get; }
 
@@ -53,18 +75,46 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _clock, value);
     }
 
-    public bool IsBusy => Scanner.IsScanning;
+    /// <summary>"Busy", "Danger" or "Ready": drives the colour of the status pill.</summary>
+    public string StatusKind =>
+        Scanner.IsScanning ? "Busy" :
+        Alerts.HasActiveHigh ? "Danger" :
+        "Ready";
 
-    public string StatusText => Scanner.IsScanning
-        ? $"Scanning {Scanner.ActiveTarget}…"
-        : $"Ready · Safe scope {ScanScope.SafeRangesText}";
+    public string StatusText =>
+        Scanner.IsScanning ? $"Scanning {Scanner.ActiveTarget}…" :
+        Alerts.HasActiveHigh ? $"Threat level · Elevated · {Alerts.HighCount} high alert(s)" :
+        Logs.IsListening ? $"Ready · Syslog on UDP {Logs.PortText} · Safe scope {ScanScope.SafeRangesText}" :
+        $"Ready · Safe scope {ScanScope.SafeRangesText}";
 
-    private void OnScannerChanged(object? sender, PropertyChangedEventArgs e)
+    public int AlertBadge => Alerts.ActiveCount;
+
+    public bool HasAlertBadge => Alerts.ActiveCount > 0;
+
+    public bool IsListening => Logs.IsListening;
+
+    public void Shutdown()
     {
-        if (e.PropertyName is nameof(ScannerViewModel.IsScanning) or nameof(ScannerViewModel.ActiveTarget))
+        Logs.Shutdown();
+        AppAuditLog.Write("Qorvaxis closed");
+    }
+
+    private void OnChildChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
         {
-            OnPropertyChanged(nameof(IsBusy));
-            OnPropertyChanged(nameof(StatusText));
+            case nameof(ScannerViewModel.IsScanning):
+            case nameof(ScannerViewModel.ActiveTarget):
+            case nameof(AlertsViewModel.HighCount):
+            case nameof(LogsViewModel.IsListening):
+                OnPropertyChanged(nameof(StatusKind));
+                OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(IsListening));
+                break;
+            case nameof(AlertsViewModel.ActiveCount):
+                OnPropertyChanged(nameof(AlertBadge));
+                OnPropertyChanged(nameof(HasAlertBadge));
+                break;
         }
     }
 }

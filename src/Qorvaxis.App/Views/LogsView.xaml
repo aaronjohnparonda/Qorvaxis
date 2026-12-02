@@ -5,51 +5,151 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
              mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance Type=vm:LogsViewModel}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,24,28,28">
-            <TextBlock Style="{StaticResource H1}" Text="Logs" />
-            <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Live messages from routers, switches and servers, collected in one place." />
+             d:DataContext="{d:DesignInstance Type=vm:LogsViewModel}"
+             d:DesignWidth="1040"
+             d:DesignHeight="760">
+    <Grid Margin="28,24,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <Border Style="{StaticResource PreviewBanner}">
-                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PreviewTextBrush}">
-                    <Run FontWeight="SemiBold" Text="Preview · goes live in Phase 2." />
-                    <Run Text="First you'll send real syslog messages by hand from Ubuntu and a Cisco router. Then Qorvaxis becomes a syslog server listening on UDP port 514. Sample data below." />
-                </TextBlock>
-            </Border>
-
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="0" Background="{StaticResource DeepBrush}">
+        <!-- ===== Title and listener controls ===== -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,24,0" VerticalAlignment="Bottom">
+                <TextBlock Style="{StaticResource H1}" Text="Logs" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="A syslog server: live messages from routers, switches and servers, collected in one place." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
                 <StackPanel>
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="UDP port" />
+                    <TextBox Style="{StaticResource DarkTextBox}" Width="80" Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="UDP port" />
+                </StackPanel>
+                <Button Margin="12,0,0,0" VerticalAlignment="Bottom" Content="{Binding ListenButtonText}" Command="{Binding ToggleListenerCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsListening}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource DangerBgBrush}" />
+                                    <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" VerticalAlignment="Bottom" Content="Send test message" Command="{Binding SendTestCommand}" ToolTip="Sends one syslog message from this PC to the listener." />
+                <Button Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" VerticalAlignment="Bottom" Content="Run demo attack" Command="{Binding SimulateAttackCommand}"
+                        ToolTip="Sends 20 clearly marked [SIMULATED] log lines (SSH brute force, port scan, link down) to this PC so you can see the detection rules fire." />
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== Status ===== -->
+        <DockPanel Grid.Row="1" Margin="0,12,0,0">
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center" Content="Start listening when Qorvaxis opens" IsChecked="{Binding StartOnLaunch}" />
+            <TextBlock Style="{StaticResource Muted}" FontSize="12.5" Margin="0,0,16,0" VerticalAlignment="Center" Text="{Binding StatusText}" />
+        </DockPanel>
+
+        <!-- ===== Filters ===== -->
+        <DockPanel Grid.Row="2" Margin="0,14,0,12" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                <RadioButton Style="{StaticResource PillRadio}" GroupName="LogFilter" IsChecked="True" Command="{Binding FilterCommand}" CommandParameter="All">
+                    <TextBlock><Run Text="All · " /><Run Text="{Binding Total, Mode=OneWay}" /></TextBlock>
+                </RadioButton>
+                <RadioButton Style="{StaticResource PillRadio}" GroupName="LogFilter" Command="{Binding FilterCommand}" CommandParameter="Error">
+                    <TextBlock Foreground="{StaticResource DangerTextBrush}"><Run Text="Critical / Error · " /><Run Text="{Binding Errors, Mode=OneWay}" /></TextBlock>
+                </RadioButton>
+                <RadioButton Style="{StaticResource PillRadio}" GroupName="LogFilter" Command="{Binding FilterCommand}" CommandParameter="Warning">
+                    <TextBlock Foreground="{StaticResource WarnTextBrush}"><Run Text="Warning · " /><Run Text="{Binding Warnings, Mode=OneWay}" /></TextBlock>
+                </RadioButton>
+                <RadioButton Style="{StaticResource PillRadio}" GroupName="LogFilter" Command="{Binding FilterCommand}" CommandParameter="Info">
+                    <TextBlock><Run Text="Notice / Info · " /><Run Text="{Binding Info, Mode=OneWay}" /></TextBlock>
+                </RadioButton>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBox Style="{StaticResource DarkTextBox}" Width="220" Height="36" FontFamily="{StaticResource UiFont}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search logs"
+                         ToolTip="Search source, app and message text" />
+                <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="{Binding PauseButtonText}" Command="{Binding PauseCommand}" />
+                <Button Style="{StaticResource GhostButton}" Content="Clear" Command="{Binding ClearCommand}" />
+                <Button Style="{StaticResource GhostButton}" Content="Open archive" Command="{Binding OpenArchiveCommand}" ToolTip="Every message is also saved in a daily file." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ===== Feed + help ===== -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+
+            <Border Background="{StaticResource DeepBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <Grid Margin="16,12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="76" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="100" />
-                            <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Style="{StaticResource ColumnHeader}" Text="TIME" />
                         <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeader}" Text="SEVERITY" />
                         <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeader}" Text="SOURCE" />
-                        <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeader}" Text="MESSAGE" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeader}" Text="APP" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource ColumnHeader}" Text="MESSAGE" />
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+
+                    <ItemsControl Grid.Row="1" ItemsSource="{Binding View}" Focusable="False"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer CanContentScroll="True" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsPresenter />
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="16,9" BorderBrush="#111832" BorderThickness="0,1,0,0">
+                                <Border Padding="16,7" BorderBrush="#111832" BorderThickness="0,1,0,0" Background="Transparent" ToolTip="{Binding Details}">
                                     <Grid TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="12.5">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96" />
+                                            <ColumnDefinition Width="76" />
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="120" />
                                             <ColumnDefinition Width="100" />
-                                            <ColumnDefinition Width="90" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Foreground="{StaticResource TextMutedBrush}" Text="{Binding Time}" />
                                         <TextBlock x:Name="Sev" Grid.Column="1" Foreground="{StaticResource NavTextBrush}" Text="{Binding Severity}" />
-                                        <TextBlock Grid.Column="2" Foreground="#C9CEE3" Text="{Binding Source}" />
-                                        <TextBlock Grid.Column="3" TextWrapping="Wrap" Text="{Binding Message}" />
+                                        <TextBlock Grid.Column="2" Margin="0,0,8,0" Foreground="#C9CEE3" TextTrimming="CharacterEllipsis" Text="{Binding Source}" />
+                                        <TextBlock Grid.Column="3" Margin="0,0,8,0" Foreground="{StaticResource TextFaintBrush}" TextTrimming="CharacterEllipsis" Text="{Binding App}" />
+                                        <TextBlock Grid.Column="4" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Text="{Binding Message}" />
                                     </Grid>
                                 </Border>
                                 <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Severity}" Value="EMERG">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Severity}" Value="ALERT">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Severity}" Value="CRIT">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding Severity}" Value="ERROR">
                                         <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
                                     </DataTrigger>
@@ -59,12 +159,52 @@
                                     <DataTrigger Binding="{Binding Severity}" Value="INFO">
                                         <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding Severity}" Value="DEBUG">
+                                        <Setter TargetName="Sev" Property="Foreground" Value="{StaticResource TextFaintBrush}" />
+                                    </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+
+                    <TextBlock Grid.Row="1" Margin="16" VerticalAlignment="Top" Style="{StaticResource Muted}" FontSize="13"
+                               Text="No messages yet. Press Start listening, then Send test message, or point a device at this PC.">
+                        <TextBlock.Visibility>
+                            <Binding Path="Lines.Count">
+                                <Binding.Converter>
+                                    <vm:ZeroToVisibleConverter />
+                                </Binding.Converter>
+                            </Binding>
+                        </TextBlock.Visibility>
+                    </TextBlock>
+                </Grid>
             </Border>
-        </StackPanel>
-    </ScrollViewer>
+
+            <!-- How to send logs here -->
+            <ScrollViewer Grid.Column="1" Margin="16,0,0,0" VerticalScrollBarVisibility="Auto">
+                <Border Style="{StaticResource Card}" Background="{StaticResource PanelAltBrush}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource H2}" FontSize="15" Text="Send logs to Qorvaxis" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource Muted}" FontSize="12" Text="{Binding LocalAddressHint}" />
+
+                        <TextBlock Margin="0,12,0,6" FontSize="12.5" FontWeight="SemiBold" Text="Linux (one test message)" />
+                        <TextBox Style="{StaticResource CodeBox}" Text="logger -n 10.20.20.1 -P 514 &quot;hello from web01&quot;" />
+
+                        <TextBlock Margin="0,12,0,6" FontSize="12.5" FontWeight="SemiBold" Text="Linux (forward everything)" />
+                        <TextBox Style="{StaticResource CodeBox}" Text="echo '*.* @10.20.20.1:514' | sudo tee /etc/rsyslog.d/90-qorvaxis.conf&#x0a;sudo systemctl restart rsyslog" />
+
+                        <TextBlock Margin="0,12,0,6" FontSize="12.5" FontWeight="SemiBold" Text="Cisco IOS" />
+                        <TextBox Style="{StaticResource CodeBox}" Text="conf t&#x0a; service timestamps log datetime msec localtime&#x0a; logging host 10.20.20.1&#x0a; logging trap informational&#x0a;end" />
+
+                        <TextBlock Margin="0,14,0,6" FontSize="12.5" FontWeight="SemiBold" Text="Severity levels (lower = worse)" />
+                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" LineHeight="18"
+                                   Text="0 EMERG    system unusable&#x0a;1 ALERT    act immediately&#x0a;2 CRIT     critical&#x0a;3 ERROR    error&#x0a;4 WARNING  warning&#x0a;5 NOTICE   significant&#x0a;6 INFO     informational&#x0a;7 DEBUG    debugging" />
+
+                        <TextBlock Margin="0,14,0,0" Style="{StaticResource Muted}" FontSize="12" LineHeight="18"
+                                   Text="Syslog uses UDP: no handshake, no delivery guarantee. Windows Firewall must allow inbound UDP on the port for lab devices to reach you. Detection rules run on every message: see Alerts." />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
 </UserControl>

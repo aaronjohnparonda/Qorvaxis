@@ -5,48 +5,234 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
              mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance Type=vm:DeviceConfigViewModel}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,24,28,28">
-            <TextBlock Style="{StaticResource H1}" Text="Device Config" />
-            <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Back up Cisco configs over SSH, see what changed, and audit them against a hardening checklist." />
+             d:DataContext="{d:DesignInstance Type=vm:DeviceConfigViewModel}"
+             d:DesignWidth="1040"
+             d:DesignHeight="760">
+    <Grid Margin="28,24,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <Border Style="{StaticResource PreviewBanner}">
-                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PreviewTextBrush}">
-                    <Run FontWeight="SemiBold" Text="Preview · goes live in Phase 3." />
-                    <Run Text="First you'll harden a real Cisco router by hand (SSHv2, password encryption, no Telnet). Then Qorvaxis logs in over SSH, backs up show run, and checks it automatically. Sample audit below." />
-                </TextBlock>
-            </Border>
+        <!-- ===== Title and actions ===== -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,24,0" VerticalAlignment="Bottom">
+                <TextBlock Style="{StaticResource H1}" Text="Device Config" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Back up device configurations over SSH, see what changed, and audit them against a hardening checklist." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Button Style="{StaticResource SecondaryButton}" Content="Edit device" Command="{Binding EditDeviceCommand}" />
+                <Button Style="{StaticResource GhostButton}" Margin="4,0,0,0" Content="Remove" Command="{Binding DeleteDeviceCommand}" ToolTip="Removes the device. Its backups are kept." />
+                <Button Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Content="Back up now" Command="{Binding BackupCommand}" ToolTip="Connects over SSH, saves the configuration, audits it and compares it with the previous backup." />
+            </StackPanel>
+        </Grid>
 
-            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Background="{StaticResource PanelAltBrush}">
-                <StackPanel>
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource HeadFont}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource WarnTextBrush}" Text="{Binding Score}" />
-                        <TextBlock Style="{StaticResource H2}" VerticalAlignment="Center" Text="Hardening audit · R1 (sample)" />
+        <TextBlock Grid.Row="1" Margin="0,12,0,14" Style="{StaticResource Muted}" FontSize="12.5" Text="{Binding StatusText}" />
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="250" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Device list ===== -->
+            <Border Style="{StaticResource Card}" Background="{StaticResource PanelAltBrush}" Padding="10">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="6,2,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="+ Add device" Command="{Binding AddDeviceCommand}" />
+                        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Text="DEVICES" />
                     </DockPanel>
-                    <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding Checks}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Padding="0,9" BorderBrush="#141B36" BorderThickness="0,1,0,0">
-                                    <DockPanel>
-                                        <Border x:Name="Badge" Width="54" Padding="0,3" CornerRadius="6" DockPanel.Dock="Left" Background="{StaticResource GoodBgBrush}">
-                                            <TextBlock x:Name="BadgeText" HorizontalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource GoodTextBrush}" Text="{Binding Result}" />
-                                        </Border>
-                                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextFaintBrush}" Text="{Binding Command}" />
-                                        <TextBlock Margin="12,0,12,0" VerticalAlignment="Center" Text="{Binding Rule}" />
-                                    </DockPanel>
-                                </Border>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Passed}" Value="False">
-                                        <Setter TargetName="Badge" Property="Background" Value="{StaticResource DangerBgBrush}" />
-                                        <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                    <Grid>
+                        <ListBox Style="{StaticResource DarkListBox}" ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Devices">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Margin="0,3,0,0" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Text="{Binding Subtitle}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Margin="6,0" Style="{StaticResource Muted}" FontSize="12.5" Text="No devices yet. Press + Add device."
+                                   Visibility="{Binding HasDevices, Converter={StaticResource InverseBoolToVis}}" />
+                    </Grid>
+                </DockPanel>
             </Border>
-        </StackPanel>
-    </ScrollViewer>
+
+            <!-- ===== Hardening audit ===== -->
+            <Border Grid.Column="1" Margin="16,0,0,0" Style="{StaticResource Card}" Background="{StaticResource PanelAltBrush}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource HeadFont}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource WarnTextBrush}" Text="{Binding Score}" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Hardening audit" />
+                            <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="{Binding SelectedTitle}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="11.5" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap"
+                               Text="Hover a check to see why it matters. Failed checks show the command that fixes them." />
+                    <Grid Margin="0,12,0,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Findings}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="0,9" BorderBrush="#141B36" BorderThickness="0,1,0,0" Background="Transparent" ToolTip="{Binding Tooltip}">
+                                            <DockPanel>
+                                                <Border x:Name="Badge" DockPanel.Dock="Left" Width="50" Padding="0,3" Margin="0,0,12,0" VerticalAlignment="Top" CornerRadius="6" Background="{StaticResource GoodBgBrush}">
+                                                    <TextBlock x:Name="BadgeText" HorizontalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource GoodTextBrush}" Text="{Binding Result}" />
+                                                </Border>
+                                                <StackPanel>
+                                                    <TextBlock FontSize="13" Text="{Binding Rule}" TextWrapping="Wrap" />
+                                                    <TextBlock Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Text="{Binding Detail}" />
+                                                    <TextBox x:Name="FixBox" Margin="0,6,0,0" Style="{StaticResource CodeBox}" Text="{Binding Fix, Mode=OneWay}" Visibility="Collapsed" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Passed}" Value="False">
+                                                <Setter TargetName="Badge" Property="Background" Value="{StaticResource DangerBgBrush}" />
+                                                <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                                <Setter TargetName="FixBox" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12.5" Text="{Binding LastBackupText}"
+                                   Visibility="{Binding HasFindings, Converter={StaticResource InverseBoolToVis}}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== What changed + device info ===== -->
+            <Border Grid.Column="2" Margin="16,0,0,0" Style="{StaticResource Card}" Background="{StaticResource DeepBrush}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Style="{StaticResource H2}" Text="What changed" />
+                        <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Text="{Binding DiffSummary}" />
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                        <Border Margin="0,0,0,10" Padding="12" CornerRadius="10" BorderThickness="1"
+                                Background="{StaticResource DangerPanelBrush}" BorderBrush="{StaticResource DangerLineBrush}"
+                                Visibility="{Binding HasHostKeyWarning, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource DangerSoftBrush}"
+                                           Text="The SSH host key changed, so the device may have been replaced, or someone may be impersonating it. Only trust the new key if you know why it changed." />
+                                <Button Margin="0,10,0,0" HorizontalAlignment="Left" Style="{StaticResource SecondaryButton}" Height="36" Content="Trust new key" Command="{Binding TrustNewKeyCommand}" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Text="{Binding HostKeyText}" />
+                        <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="{Binding LastBackupText}" />
+                        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                            <Button Style="{StaticResource GhostButton}" Content="Open latest config" Command="{Binding OpenLatestConfigCommand}" />
+                            <Button Style="{StaticResource GhostButton}" Content="Open backup folder" Command="{Binding OpenBackupFolderCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding DiffLines}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="Row" Padding="6,1" Background="Transparent">
+                                        <TextBlock x:Name="Line" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextFaintBrush}" Text="{Binding Display}" />
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Added">
+                                            <Setter TargetName="Row" Property="Background" Value="#0E2A20" />
+                                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource GoodTextBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Removed">
+                                            <Setter TargetName="Row" Property="Background" Value="#2A1018" />
+                                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== Add / edit device ===== -->
+            <Border x:Name="Editor" Grid.Column="1" Grid.ColumnSpan="2" Margin="16,0,0,0" Style="{StaticResource Card}" Background="{StaticResource PanelAltBrush}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnEditorVisibleChanged">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid MaxWidth="620" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.ColumnSpan="3" Style="{StaticResource H2}" Text="{Binding EditorTitle}" />
+
+                        <StackPanel Grid.Row="1" Margin="0,14,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Name" />
+                            <TextBox Style="{StaticResource DarkTextBox}" Height="40" FontFamily="{StaticResource UiFont}" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Device name" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,14,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Type" />
+                            <StackPanel Orientation="Horizontal" Height="40">
+                                <RadioButton Style="{StaticResource PillRadio}" GroupName="DeviceKind" Content="Cisco IOS" IsChecked="{Binding EditIsCisco}" />
+                                <RadioButton Style="{StaticResource PillRadio}" GroupName="DeviceKind" Content="Linux server" IsChecked="{Binding EditIsLinux}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Host (IP address or name)" />
+                            <TextBox Style="{StaticResource DarkTextBox}" Height="40" Text="{Binding EditHost, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Host" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="SSH port" />
+                            <TextBox Style="{StaticResource DarkTextBox}" Height="40" Width="100" HorizontalAlignment="Left" Text="{Binding EditPort, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="SSH port" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="3" Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Username" />
+                            <TextBox Style="{StaticResource DarkTextBox}" Height="40" Text="{Binding EditUsername, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Username" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding PasswordHint}" />
+                            <PasswordBox x:Name="PasswordInput" Style="{StaticResource DarkPasswordBox}" PasswordChanged="OnPasswordChanged" AutomationProperties.Name="Password" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,12,0,0" Visibility="{Binding EditIsCisco, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Enable secret (only if the login lands in > mode)" />
+                            <PasswordBox x:Name="EnableInput" Style="{StaticResource DarkPasswordBox}" PasswordChanged="OnEnableChanged" AutomationProperties.Name="Enable secret" />
+                        </StackPanel>
+
+                        <Border Grid.Row="5" Grid.ColumnSpan="3" Margin="0,16,0,0" Padding="12,10" CornerRadius="10" Background="{StaticResource DeepBrush}">
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" LineHeight="18"
+                                       Text="Passwords are encrypted with Windows DPAPI before saving: only your Windows account on this PC can decrypt them. On first connection Qorvaxis saves the device's SSH host key and refuses to connect if it ever changes. Example (tonight's lab): web01 · Linux server · 10.20.20.10 · 22 · aaron." />
+                        </Border>
+
+                        <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Margin="0,16,0,0" Orientation="Horizontal">
+                            <Button Style="{StaticResource PrimaryButton}" Content="Save device" Command="{Binding SaveDeviceCommand}" />
+                            <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="Cancel" Command="{Binding CancelEditCommand}" />
+                            <TextBlock Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource DangerTextBrush}" FontSize="12.5" Text="{Binding EditorError}" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
 </UserControl>

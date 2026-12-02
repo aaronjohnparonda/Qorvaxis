@@ -9,10 +9,15 @@ public sealed record KnownDevice(string Key, string LastIp, string? MacAddress, 
 /// <summary>One scanned host, matched against the inventory.</summary>
 public sealed record InventoryEntry(DiscoveredHost Host, bool IsNew, DateTime FirstSeenUtc);
 
+/// <summary>An IP address that now answers with a different MAC address than before.</summary>
+public sealed record MacChange(string IpAddress, string OldMac, string NewMac);
+
 /// <summary>The result of comparing a scan with the inventory.</summary>
-public sealed record InventoryReport(bool IsBaseline, IReadOnlyList<InventoryEntry> Entries)
+public sealed record InventoryReport(bool IsBaseline, IReadOnlyList<InventoryEntry> Entries, IReadOnlyList<MacChange>? MacChanges = null)
 {
     public int NewCount => Entries.Count(e => e.IsNew);
+
+    public IReadOnlyList<MacChange> MacChangesOrEmpty => MacChanges ?? [];
 }
 
 /// <summary>
@@ -38,10 +43,7 @@ public sealed class DeviceInventory
         _devices = Load(path).ToDictionary(d => d.Key);
     }
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Qorvaxis",
-        "known-devices.json");
+    public static string DefaultPath => Common.AppPaths.File("known-devices.json");
 
     public int Count
     {
@@ -64,10 +66,28 @@ public sealed class DeviceInventory
         {
             bool isBaseline = _devices.Count == 0;
             var entries = new List<InventoryEntry>();
+            var macChanges = new List<MacChange>();
 
             foreach (DiscoveredHost host in hosts)
             {
                 string key = KeyFor(host);
+
+                // Same IP, different MAC than last time: the IP "moved" to another device.
+                // Normal after a DHCP change or NIC swap, but also exactly what ARP spoofing looks like.
+                if (host.MacAddress is { Length: > 0 } newMac)
+                {
+                    string ip = host.Address.ToString();
+                    KnownDevice? previous = _devices.Values.FirstOrDefault(d =>
+                        d.LastIp == ip
+                        && d.MacAddress is { Length: > 0 }
+                        && !string.Equals(d.MacAddress, newMac, StringComparison.OrdinalIgnoreCase));
+                    if (previous is not null)
+                    {
+                        macChanges.Add(new MacChange(ip, previous.MacAddress!, newMac));
+                        _devices[previous.Key] = previous with { LastIp = string.Empty }; // report each move once
+                    }
+                }
+
                 bool known = _devices.TryGetValue(key, out KnownDevice? existing);
                 DateTime firstSeen = known ? existing!.FirstSeenUtc : nowUtc;
 
@@ -76,7 +96,7 @@ public sealed class DeviceInventory
             }
 
             Save();
-            return new InventoryReport(isBaseline, entries);
+            return new InventoryReport(isBaseline, entries, macChanges);
         }
     }
 

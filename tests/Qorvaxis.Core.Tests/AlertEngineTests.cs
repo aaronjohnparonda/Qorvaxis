@@ -1,0 +1,206 @@
+using System.Net;
+using Qorvaxis.Core.Detection;
+using Qorvaxis.Core.Devices;
+using Qorvaxis.Core.Inventory;
+using Qorvaxis.Core.Logging;
+using Qorvaxis.Core.Scanning;
+
+namespace Qorvaxis.Core.Tests;
+
+public sealed class AlertEngineTests : IDisposable
+{
+    private static readonly DateTime T0 = new(2026, 12, 2, 14, 0, 0);
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "qorvaxis-alerts-" + Guid.NewGuid().ToString("N"));
+
+    private AlertEngine NewEngine() => new(Path.Combine(_folder, "alerts.json"));
+
+    private static SyslogMessage Log(string text, DateTime at, string source = "10.20.20.10", int severity = 6) =>
+        new(at, source, 4, severity, "web01", "sshd", text, text);
+
+    [Fact]
+    public void Four_failed_logins_are_not_an_attack_yet()
+    {
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 4; i++)
+        {
+            engine.ProcessLog(Log("Failed password for root from 10.20.66.5 port 5000 ssh2", T0.AddSeconds(i)));
+        }
+
+        Assert.Empty(engine.Snapshot());
+    }
+
+    [Fact]
+    public void Five_failed_logins_in_a_minute_raise_one_high_alert()
+    {
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 8; i++)
+        {
+            engine.ProcessLog(Log("Failed password for root from 10.20.66.5 port 5000 ssh2", T0.AddSeconds(i)));
+        }
+
+        Alert alert = Assert.Single(engine.Snapshot());
+        Assert.Equal("ssh-brute-force", alert.RuleId);
+        Assert.Equal(AlertSeverity.High, alert.Severity);
+        Assert.Equal("10.20.66.5", alert.Source);
+        Assert.Equal(8, alert.Count);
+        Assert.Contains("T1110", alert.Mitre);
+        Assert.Contains("deny ip host 10.20.66.5", alert.Response);
+    }
+
+    [Fact]
+    public void Slow_failures_spread_over_minutes_do_not_trigger()
+    {
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 6; i++)
+        {
+            engine.ProcessLog(Log("Failed password for root from 10.20.66.5 port 5000 ssh2", T0.AddSeconds(i * 30)));
+        }
+
+        Assert.DoesNotContain(engine.Snapshot(), a => a.RuleId == "ssh-brute-force");
+    }
+
+    [Fact]
+    public void Cisco_failed_logins_are_recognized()
+    {
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 5; i++)
+        {
+            engine.ProcessLog(Log("%SEC_LOGIN-4-LOGIN_FAILED: Login failed [user: admin] [Source: 10.20.66.5] [localport: 22] [Reason: Login Authentication Failed]", T0.AddSeconds(i), "10.20.99.1"));
+        }
+
+        Assert.Contains(engine.Snapshot(), a => a.RuleId == "ssh-brute-force" && a.Source == "10.20.66.5");
+    }
+
+    [Fact]
+    public void Success_after_failures_is_a_possible_compromise()
+    {
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 3; i++)
+        {
+            engine.ProcessLog(Log("Failed password for aaron from 10.20.66.5 port 5000 ssh2", T0.AddSeconds(i * 20)));
+        }
+
+        engine.ProcessLog(Log("Accepted password for aaron from 10.20.66.5 port 5001 ssh2", T0.AddMinutes(2)));
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "login-after-failures");
+        Assert.Equal(AlertSeverity.High, alert.Severity);
+    }
+
+    [Fact]
+    public void Denied_packets_on_many_ports_are_a_port_scan()
+    {
+        AlertEngine engine = NewEngine();
+        for (int port = 20; port < 32; port++)
+        {
+            engine.ProcessLog(Log($"%SEC-6-IPACCESSLOGP: list 110 denied tcp 10.20.66.5(40112) -> 10.20.20.10({port}), 1 packet", T0.AddSeconds(port - 20), "10.20.99.1"));
+        }
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "port-scan");
+        Assert.Equal("10.20.66.5", alert.Source);
+        Assert.Contains("T1046", alert.Mitre);
+    }
+
+    [Fact]
+    public void Ufw_blocks_are_recognized_as_a_port_scan()
+    {
+        AlertEngine engine = NewEngine();
+        for (int port = 1000; port < 1010; port++)
+        {
+            engine.ProcessLog(Log($"[UFW BLOCK] IN=enp0s8 OUT= MAC=08:00 SRC=10.20.66.5 DST=10.20.20.10 LEN=44 PROTO=TCP SPT=40000 DPT={port} SYN", T0.AddSeconds(port - 1000)));
+        }
+
+        Assert.Contains(engine.Snapshot(), a => a.RuleId == "port-scan");
+    }
+
+    [Fact]
+    public void Interface_down_raises_a_low_alert()
+    {
+        AlertEngine engine = NewEngine();
+
+        engine.ProcessLog(Log("%LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down", T0, "10.20.99.1", 3));
+
+        Alert alert = Assert.Single(engine.Snapshot());
+        Assert.Equal("interface-down", alert.RuleId);
+        Assert.Equal("GigabitEthernet0/1", alert.Target);
+    }
+
+    [Fact]
+    public void Scan_alerts_new_devices_mac_changes_and_telnet()
+    {
+        AlertEngine engine = NewEngine();
+        var host = new DiscoveredHost
+        {
+            Address = IPAddress.Parse("10.20.66.5"),
+            MacAddress = "08:00:27:C4:7E:91",
+            OpenPorts = [PortCatalog.Describe(23)],
+        };
+        var report = new InventoryReport(false, [new InventoryEntry(host, true, T0)], [new MacChange("10.20.20.1", "0A:00:27:00:00:01", "08:00:27:C4:7E:91")]);
+
+        engine.ProcessScan(report, T0);
+
+        IReadOnlyList<Alert> alerts = engine.Snapshot();
+        Assert.Contains(alerts, a => a.RuleId == "new-device");
+        Assert.Contains(alerts, a => a.RuleId == "mac-change" && a.Severity == AlertSeverity.High);
+        Assert.Contains(alerts, a => a.RuleId == "risky-service" && a.Target == "23");
+    }
+
+    [Fact]
+    public void Repeated_scans_update_instead_of_duplicating()
+    {
+        AlertEngine engine = NewEngine();
+        var host = new DiscoveredHost { Address = IPAddress.Parse("10.20.20.10"), OpenPorts = [PortCatalog.Describe(23)] };
+        var report = new InventoryReport(false, [new InventoryEntry(host, false, T0)]);
+
+        engine.ProcessScan(report, T0);
+        engine.ProcessScan(report, T0.AddMinutes(5));
+
+        Alert alert = Assert.Single(engine.Snapshot());
+        Assert.Equal(2, alert.Count);
+    }
+
+    [Fact]
+    public void Resolved_alert_is_not_updated_and_a_new_one_opens()
+    {
+        AlertEngine engine = NewEngine();
+        engine.ProcessLog(Log("%LINK-3-UPDOWN: Interface Gi0/1, changed state to down", T0, "10.20.99.1"));
+        engine.SetStatus(engine.Snapshot()[0].Id, AlertStatus.Resolved);
+
+        engine.ProcessLog(Log("%LINK-3-UPDOWN: Interface Gi0/1, changed state to down", T0.AddMinutes(1), "10.20.99.1"));
+
+        Assert.Equal(2, engine.Snapshot().Count);
+        Assert.Equal(1, engine.ActiveCount);
+    }
+
+    [Fact]
+    public void Alerts_survive_a_restart()
+    {
+        AlertEngine engine = NewEngine();
+        engine.ProcessLog(Log("%LINK-3-UPDOWN: Interface Gi0/1, changed state to down", T0, "10.20.99.1"));
+
+        AlertEngine reopened = NewEngine();
+
+        Assert.Single(reopened.Snapshot());
+    }
+
+    [Fact]
+    public void Config_change_and_failed_hardening_raise_alerts()
+    {
+        AlertEngine engine = NewEngine();
+        var device = new DeviceProfile { Name = "R1", Host = "10.20.99.1" };
+        AuditReport audit = HardeningAuditor.AuditCiscoIos("hostname R1\nline vty 0 4\n transport input telnet ssh\n");
+        DiffResult diff = ConfigDiff.Compare("hostname R1\n", "hostname R1\nusername backup privilege 15 password 0 x\n");
+
+        engine.ProcessDeviceCheck(device, audit, diff, T0);
+
+        Assert.Contains(engine.Snapshot(), a => a.RuleId == "config-changed");
+        Assert.Contains(engine.Snapshot(), a => a.RuleId == "hardening");
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+}

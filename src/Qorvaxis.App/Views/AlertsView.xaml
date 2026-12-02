@@ -5,50 +5,147 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Qorvaxis.App.ViewModels"
              mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance Type=vm:AlertsViewModel}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,24,28,28">
-            <TextBlock Style="{StaticResource H1}" Text="Alerts" />
-            <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Suspicious activity detected from logs and scans, with the evidence and what to do next." />
+             d:DataContext="{d:DesignInstance Type=vm:AlertsViewModel}"
+             d:DesignWidth="1040"
+             d:DesignHeight="760">
+    <Grid Margin="28,24,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <Border Style="{StaticResource PreviewBanner}">
-                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource PreviewTextBrush}">
-                    <Run FontWeight="SemiBold" Text="Preview · goes live in Phase 4." />
-                    <Run Text="You'll attack your own lab from Kali (nmap, hydra) and Qorvaxis will raise these alerts from the real logs and scans. Then you'll stop the attack with an ACL. Sample alerts below." />
-                </TextBlock>
-            </Border>
+        <!-- ===== Title ===== -->
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,24,0" VerticalAlignment="Bottom">
+                <TextBlock Style="{StaticResource H1}" Text="Alerts" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Suspicious activity found in logs, scans and configuration checks, with the evidence and what to do next." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <CheckBox Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center" Content="Show resolved and false positives" IsChecked="{Binding ShowClosed}" />
+                <Button Style="{StaticResource GhostButton}" Margin="12,0,0,0" Content="Clear closed alerts" Command="{Binding ClearClosedCommand}" />
+            </StackPanel>
+        </Grid>
 
-            <ItemsControl Margin="0,16,0,0" ItemsSource="{Binding Items}" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border x:Name="Card" Margin="0,0,0,10" Padding="16,14" CornerRadius="12" BorderThickness="1"
-                                Background="{StaticResource PanelAltBrush}" BorderBrush="{StaticResource LineBrush}">
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Alert list ===== -->
+            <Grid>
+                <ListBox Style="{StaticResource DarkListBox}" ItemsSource="{Binding Alerts}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Alerts">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource DarkListBoxItem}">
+                            <Setter Property="Padding" Value="14,12" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
                             <StackPanel>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="{Binding Time}" />
-                                    <Border x:Name="Badge" HorizontalAlignment="Left" Padding="8,2" CornerRadius="6" Background="{StaticResource InfoBgBrush}">
-                                        <TextBlock x:Name="BadgeText" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InfoTextBrush}" Text="{Binding Severity}" />
-                                    </Border>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextMutedBrush}">
+                                        <Run Text="{Binding CountText, Mode=OneWay}" /> <Run Text="{Binding Time, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border x:Name="Chip" Style="{StaticResource Badge}" Background="{StaticResource InfoBgBrush}">
+                                            <TextBlock x:Name="ChipText" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InfoTextBrush}" Text="{Binding Severity}" />
+                                        </Border>
+                                        <TextBlock x:Name="StatusText" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource TextFaintBrush}" Text="{Binding Status}" />
+                                    </StackPanel>
                                 </DockPanel>
-                                <TextBlock Margin="0,8,0,0" FontSize="15" FontWeight="SemiBold" Text="{Binding Title}" />
-                                <TextBlock Margin="0,4,0,0" FontSize="13" Foreground="#C9CEE3" TextWrapping="Wrap" Text="{Binding Detail}" />
+                                <TextBlock Margin="0,8,0,0" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Title}" />
+                                <TextBlock Margin="0,4,0,0" FontSize="12.5" Foreground="#C9CEE3" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis" Text="{Binding Summary}" />
                             </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Severity}" Value="HIGH">
+                                    <Setter TargetName="Chip" Property="Background" Value="{StaticResource DangerBgBrush}" />
+                                    <Setter TargetName="ChipText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Severity}" Value="MEDIUM">
+                                    <Setter TargetName="Chip" Property="Background" Value="{StaticResource WarnBgBrush}" />
+                                    <Setter TargetName="ChipText" Property="Foreground" Value="{StaticResource WarnTextBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsActive}" Value="False">
+                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource GoodTextBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Margin="4,0" VerticalAlignment="Top" Style="{StaticResource Muted}" FontSize="13" Text="{Binding EmptyText}"
+                           Visibility="{Binding HasAlerts, Converter={StaticResource InverseBoolToVis}}" />
+            </Grid>
+
+            <!-- ===== Alert details ===== -->
+            <Border Grid.Column="1" Margin="16,0,0,0" Style="{StaticResource Card}" Background="{StaticResource PanelAltBrush}" Padding="20,18"
+                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                <!-- Actions use the page's commands, so they sit outside the Selected data context -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" Orientation="Horizontal">
+                    <Button Style="{StaticResource PrimaryButton}" Content="Acknowledge" Command="{Binding AcknowledgeCommand}" ToolTip="I'm investigating this." />
+                    <Button Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Content="Resolve" Command="{Binding ResolveCommand}" ToolTip="Investigated and dealt with." />
+                    <Button Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Content="False positive" Command="{Binding FalsePositiveCommand}" ToolTip="Not a real threat. Tracking these is how detection rules get tuned." />
+                    <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="Reopen" Command="{Binding ReopenCommand}" />
+                    <Button Style="{StaticResource GhostButton}" Content="Copy response" Command="{Binding CopyResponseCommand}" />
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel DataContext="{Binding Selected}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Style="{StaticResource Badge}" Background="{StaticResource NavActiveBrush}" VerticalAlignment="Top">
+                                <TextBlock FontSize="12" Foreground="{StaticResource TextBrush}" Text="{Binding Status}" />
+                            </Border>
+                            <TextBlock Style="{StaticResource H2}" FontSize="20" TextWrapping="Wrap" Text="{Binding Title}" />
+                        </DockPanel>
+                        <TextBlock Margin="0,6,0,0" FontSize="13" Foreground="#C9CEE3" TextWrapping="Wrap" Text="{Binding Summary}" />
+
+                        <UniformGrid Margin="0,14,0,0" Columns="3">
+                            <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Source" />
+                                    <TextBlock Margin="0,4,0,0" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Text="{Binding Source}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="12" Margin="6,0,6,0">
+                                <StackPanel>
+                                    <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Target" />
+                                    <TextBlock Margin="0,4,0,0" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Text="{Binding Target}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="12" Margin="6,0,0,0">
+                                <StackPanel>
+                                    <TextBlock FontSize="12" Foreground="{StaticResource TextMutedBrush}" Text="Seen" />
+                                    <TextBlock Margin="0,4,0,0" FontSize="12.5" TextWrapping="Wrap" Text="{Binding Seen}" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <TextBlock Margin="0,14,0,0" FontSize="12.5" Foreground="{StaticResource VioletBrush}" Text="{Binding Mitre}"
+                                   ToolTip="MITRE ATT&amp;CK: the industry's shared catalogue of attacker techniques. SOC reports reference these IDs." />
+
+                        <TextBlock Margin="0,16,0,8" FontSize="13" FontWeight="SemiBold" Foreground="#C9CEE3" Text="Evidence" />
+                        <Border Padding="10,8" CornerRadius="8" Background="{StaticResource DeepBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                            <ItemsControl ItemsSource="{Binding Evidence}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Margin="0,1" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Text="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Border>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding Severity}" Value="HIGH">
-                                <Setter TargetName="Card" Property="Background" Value="#1C0E16" />
-                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource DangerBrush}" />
-                                <Setter TargetName="Badge" Property="Background" Value="{StaticResource DangerBgBrush}" />
-                                <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource DangerTextBrush}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding Severity}" Value="MEDIUM">
-                                <Setter TargetName="Badge" Property="Background" Value="{StaticResource WarnBgBrush}" />
-                                <Setter TargetName="BadgeText" Property="Foreground" Value="{StaticResource WarnTextBrush}" />
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+
+                        <TextBlock Margin="0,16,0,8" FontSize="13" FontWeight="SemiBold" Foreground="#C9CEE3" Text="Recommended response" />
+                        <TextBox Style="{StaticResource CodeBox}" FontSize="12.5" Text="{Binding Response, Mode=OneWay}" />
+                    </StackPanel>
+                </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+
+        </Grid>
+    </Grid>
 </UserControl>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Qorvaxis.Ssh</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- SSH.NET: the standard SSH client library for .NET (MIT licence). -->
+    <PackageReference Include="SSH.NET" Version="2024.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Qorvaxis.Core\Qorvaxis.Core.csproj" />
+  </ItemGroup>
+
+</Project>
