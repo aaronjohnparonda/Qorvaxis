@@ -8,8 +8,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- SSH.NET: the standard SSH client library for .NET (MIT licence). -->
-    <PackageReference Include="SSH.NET" Version="2024.2.0" />
+    <!-- SSH.NET: the standard SSH client library for .NET (MIT licence).
+         2026.0.0 fixes CVE-2026-48798 and CVE-2026-85756 (both in ScpClient, which Qorvaxis does not use). -->
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>
 
   <ItemGroup>

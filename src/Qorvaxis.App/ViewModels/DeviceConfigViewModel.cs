@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows.Input;
 using Qorvaxis.Core.Common;
 using Qorvaxis.Core.Detection;
