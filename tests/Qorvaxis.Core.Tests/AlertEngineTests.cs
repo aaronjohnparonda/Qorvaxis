@@ -18,6 +18,47 @@ public sealed class AlertEngineTests : IDisposable
         new(at, source, 4, severity, "web01", "sshd", text, text);
 
     [Fact]
+    public void Attack_on_a_key_only_server_is_detected_without_any_failed_password_lines()
+    {
+        // OpenSSH 9.8+ logs from "sshd-session"; on a key-only server attackers never reach a password prompt.
+        AlertEngine engine = NewEngine();
+        string[] lines =
+        [
+            "Invalid user admin from 10.20.20.1 port 50001",
+            "Connection closed by invalid user admin 10.20.20.1 port 50001 [preauth]",
+            "User root from 10.20.20.1 not allowed because not listed in AllowUsers",
+            "Invalid user oracle from 10.20.20.1 port 50003",
+            "Connection closed by authenticating user aaron 10.20.20.1 port 50004 [preauth]",
+            "Invalid user test from 10.20.20.1 port 50005",
+        ];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            engine.ProcessLog(Log(lines[i], T0.AddSeconds(i)));
+        }
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "ssh-brute-force");
+        Assert.Equal("10.20.20.1", alert.Source);
+    }
+
+    [Fact]
+    public void One_attempt_logged_on_two_lines_is_counted_once()
+    {
+        // Password servers log "Invalid user x" and then "Failed password for invalid user x" for the same try.
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 4; i++)
+        {
+            int port = 40000 + i;
+            engine.ProcessLog(Log($"Invalid user guest{i} from 10.20.66.5 port {port}", T0.AddSeconds(i * 2)));
+            engine.ProcessLog(Log($"Failed password for invalid user guest{i} from 10.20.66.5 port {port} ssh2", T0.AddSeconds((i * 2) + 1)));
+        }
+
+        Assert.DoesNotContain(engine.Snapshot(), a => a.RuleId == "ssh-brute-force"); // 4 attempts, not 8
+
+        engine.ProcessLog(Log("Invalid user guest9 from 10.20.66.5 port 40009", T0.AddSeconds(20)));
+        Assert.Contains(engine.Snapshot(), a => a.RuleId == "ssh-brute-force");
+    }
+
+    [Fact]
     public void Four_failed_logins_are_not_an_attack_yet()
     {
         AlertEngine engine = NewEngine();

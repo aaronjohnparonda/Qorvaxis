@@ -31,6 +31,10 @@ public sealed partial class AlertEngine
     private readonly List<Alert> _alerts;
     private readonly Lock _sync = new();
     private readonly Dictionary<string, List<(DateTime Time, string Line)>> _failedLogins = [];
+
+    // ip:port of SSH connections already counted, so one attempt that sshd logs on two lines
+    // ("Invalid user x" then "Failed password for invalid user x") is counted once.
+    private readonly Dictionary<string, (DateTime Time, bool MarkerOnly)> _countedConnections = [];
     private readonly Dictionary<string, List<(DateTime Time, int Port, string Line)>> _deniedPackets = [];
 
     public AlertEngine(string? path = null)
@@ -74,8 +78,14 @@ public sealed partial class AlertEngine
 
     // ------------------------------------------------------------------ log rules
 
-    [GeneratedRegex(@"Failed password for (?:invalid user )?(?<user>\S+) from (?<ip>\d{1,3}(?:\.\d{1,3}){3})")]
+    // One failed authentication attempt (password servers, wrong keys, PAM).
+    [GeneratedRegex(@"Failed (?:password|publickey|keyboard-interactive/pam|none) for (?:invalid user )?(?<user>\S+) from (?<ip>\d{1,3}(?:\.\d{1,3}){3})(?: port (?<port>\d+))?")]
     private static partial Regex LinuxFailedLogin();
+
+    // What attacks look like on a hardened, key-only server: no "Failed password" lines at all,
+    // only the connection being rejected before authentication finished.
+    [GeneratedRegex(@"(?:Invalid user (?<user>\S*) from (?<ip>\d{1,3}(?:\.\d{1,3}){3})|User (?<user>\S+) from (?<ip>\d{1,3}(?:\.\d{1,3}){3}) not allowed because|Connection closed by authenticating user (?<user>\S+) (?<ip>\d{1,3}(?:\.\d{1,3}){3})|Disconnecting authenticating user (?<user>\S+) (?<ip>\d{1,3}(?:\.\d{1,3}){3}))(?: port (?<port>\d+))?")]
+    private static partial Regex LinuxPreauthFailure();
 
     [GeneratedRegex(@"%SEC_LOGIN-\d-LOGIN_FAILED: Login failed \[user: (?<user>[^\]]*)\] \[Source: (?<ip>\d{1,3}(?:\.\d{1,3}){3})\]")]
     private static partial Regex CiscoFailedLogin();
@@ -106,7 +116,11 @@ public sealed partial class AlertEngine
 
         if (Match(message.Message, LinuxFailedLogin(), CiscoFailedLogin()) is { } failed)
         {
-            OnFailedLogin(failed.Groups["ip"].Value, failed.Groups["user"].Value, message.Source, now, line);
+            OnFailedLogin(failed.Groups["ip"].Value, failed.Groups["user"].Value, failed.Groups["port"].Value, isMarker: false, message.Source, now, line);
+        }
+        else if (LinuxPreauthFailure().Match(message.Message) is { Success: true } rejected)
+        {
+            OnFailedLogin(rejected.Groups["ip"].Value, rejected.Groups["user"].Value, rejected.Groups["port"].Value, isMarker: true, message.Source, now, line);
         }
         else if (Match(message.Message, LinuxAcceptedLogin(), CiscoAcceptedLogin()) is { } accepted)
         {
@@ -151,13 +165,17 @@ public sealed partial class AlertEngine
         }
     }
 
-    private void OnFailedLogin(string ip, string user, string target, DateTime now, string line)
+    private void OnFailedLogin(string ip, string user, string port, bool isMarker, string target, DateTime now, string line)
     {
         int recent;
         lock (_sync)
         {
             List<(DateTime Time, string Line)> history = Window(_failedLogins, ip, now - SuccessAfterFailureWindow);
-            history.Add((now, line));
+            if (CountsAsNewAttempt(ip, port, isMarker, now))
+            {
+                history.Add((now, line));
+            }
+
             recent = history.Count(h => h.Time >= now - BruteForceWindow);
         }
 
@@ -174,6 +192,42 @@ public sealed partial class AlertEngine
                           + "4. Long term: SSH keys only, login block-for / fail2ban, MaxAuthTries 3.",
                 evidence: line, now, TimeSpan.FromMinutes(30), initialCount: recent);
         }
+    }
+
+    /// <summary>
+    /// Decides whether a failure line is a new attempt or the same attempt logged again.
+    /// "Failed …" lines are always attempts, except the first one on a connection that was already
+    /// counted by a marker line ("Invalid user …", "not allowed …", "Connection closed by authenticating user …").
+    /// Marker lines only count if nothing on that connection was counted yet.
+    /// </summary>
+    private bool CountsAsNewAttempt(string ip, string port, bool isMarker, DateTime now)
+    {
+        if (string.IsNullOrEmpty(port))
+        {
+            return true; // no port in the message (Cisco): can't tell attempts apart, count each line
+        }
+
+        foreach (string stale in _countedConnections.Where(c => c.Value.Time < now - SuccessAfterFailureWindow).Select(c => c.Key).ToList())
+        {
+            _countedConnections.Remove(stale);
+        }
+
+        string connection = ip + ":" + port;
+        bool seen = _countedConnections.TryGetValue(connection, out (DateTime Time, bool MarkerOnly) previous);
+
+        if (isMarker)
+        {
+            if (seen)
+            {
+                return false;
+            }
+
+            _countedConnections[connection] = (now, true);
+            return true;
+        }
+
+        _countedConnections[connection] = (now, false);
+        return !(seen && previous.MarkerOnly);
     }
 
     private void OnAcceptedLogin(string ip, string user, string target, DateTime now, string line)
