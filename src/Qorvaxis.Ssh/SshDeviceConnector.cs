@@ -10,6 +10,7 @@ namespace Qorvaxis.Ssh;
 /// Logs into devices over SSH and pulls their configuration.
 /// Cisco IOS: interactive shell → (enable) → terminal length 0 → show running-config.
 /// Linux: runs one command to read the SSH server configuration.
+/// Logs in with a password or with a private key (public key authentication).
 /// </summary>
 /// <remarks>
 /// Security concept: "trust on first use" (TOFU). The first time Qorvaxis connects, it saves
@@ -40,17 +41,30 @@ public sealed partial class SshDeviceConnector : IDeviceConnector
 
     private FetchResult Fetch(DeviceProfile device, DeviceCredentials credentials, CancellationToken cancellationToken)
     {
-        var passwordAuth = new PasswordAuthenticationMethod(device.Username, credentials.Password);
-        var keyboardAuth = new KeyboardInteractiveAuthenticationMethod(device.Username);
-        keyboardAuth.AuthenticationPrompt += (_, e) =>
-        {
-            foreach (AuthenticationPrompt prompt in e.Prompts)
-            {
-                prompt.Response = credentials.Password;
-            }
-        };
+        using PrivateKeyFile? keyFile = device.AuthMethod == SshAuthMethod.PrivateKey ? LoadKey(device, credentials) : null;
 
-        var connection = new ConnectionInfo(device.Host, device.Port, device.Username, passwordAuth, keyboardAuth)
+        AuthenticationMethod[] methods;
+        if (keyFile is not null)
+        {
+            // Public key authentication: the server sends a challenge, we sign it with the private key,
+            // the server checks the signature against ~/.ssh/authorized_keys. The key never leaves this PC.
+            methods = [new PrivateKeyAuthenticationMethod(device.Username, keyFile)];
+        }
+        else
+        {
+            var passwordAuth = new PasswordAuthenticationMethod(device.Username, credentials.Password);
+            var keyboardAuth = new KeyboardInteractiveAuthenticationMethod(device.Username);
+            keyboardAuth.AuthenticationPrompt += (_, e) =>
+            {
+                foreach (AuthenticationPrompt prompt in e.Prompts)
+                {
+                    prompt.Response = credentials.Password;
+                }
+            };
+            methods = [passwordAuth, keyboardAuth];
+        }
+
+        var connection = new ConnectionInfo(device.Host, device.Port, device.Username, methods)
         {
             Timeout = Timeout,
         };
@@ -70,6 +84,12 @@ public sealed partial class SshDeviceConnector : IDeviceConnector
         catch (Exception) when (presentedKey is not null && device.HostKeyFingerprint is not null && presentedKey != device.HostKeyFingerprint)
         {
             throw new HostKeyMismatchException(device.HostKeyFingerprint, presentedKey);
+        }
+        catch (SshAuthenticationException ex) when (device.AuthMethod == SshAuthMethod.PrivateKey)
+        {
+            throw new DeviceConnectionException(
+                $"{device.Host} refused the SSH key for '{device.Username}'. Check that the matching .pub line is in ~/.ssh/authorized_keys on the server, " +
+                "that ~/.ssh is mode 700 and authorized_keys is 600, and that sshd allows PubkeyAuthentication.", ex);
         }
         catch (SshAuthenticationException ex)
         {
@@ -104,6 +124,35 @@ public sealed partial class SshDeviceConnector : IDeviceConnector
             {
                 client.Disconnect();
             }
+        }
+    }
+
+    /// <summary>Opens the private key file, turning the library's errors into messages a person can act on.</summary>
+    private static PrivateKeyFile LoadKey(DeviceProfile device, DeviceCredentials credentials)
+    {
+        string path = device.PrivateKeyPath ?? string.Empty;
+        if (!File.Exists(path))
+        {
+            throw new DeviceConnectionException($"SSH key file not found: '{path}'. Edit the device and pick your private key (for example %USERPROFILE%\\.ssh\\id_ed25519, not the .pub file).");
+        }
+
+        try
+        {
+            return string.IsNullOrEmpty(credentials.KeyPassphrase)
+                ? new PrivateKeyFile(path)
+                : new PrivateKeyFile(path, credentials.KeyPassphrase);
+        }
+        catch (SshPassPhraseNullOrEmptyException ex)
+        {
+            throw new DeviceConnectionException("This SSH key is protected with a passphrase. Edit the device and enter the key passphrase.", ex);
+        }
+        catch (SshException ex)
+        {
+            throw new DeviceConnectionException($"Could not open the SSH key '{Path.GetFileName(path)}': {ex.Message} (wrong passphrase, or not a private key file?)", ex);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            throw new DeviceConnectionException($"Could not read the SSH key '{Path.GetFileName(path)}': {ex.Message}", ex);
         }
     }
 

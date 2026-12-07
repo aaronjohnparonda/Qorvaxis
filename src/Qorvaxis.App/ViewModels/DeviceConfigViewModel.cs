@@ -15,7 +15,7 @@ public sealed class DeviceRowViewModel(DeviceProfile profile)
 
     public string Name => Profile.Name;
 
-    public string Subtitle => $"{Profile.Host} · {Profile.KindLabel}" + (Profile.LastAuditScore is null ? string.Empty : $" · {Profile.LastAuditScore}");
+    public string Subtitle => $"{Profile.Host} · {Profile.KindLabel} · {Profile.AuthLabel}" + (Profile.LastAuditScore is null ? string.Empty : $" · {Profile.LastAuditScore}");
 }
 
 /// <summary>One hardening check shown in the audit list.</summary>
@@ -58,6 +58,8 @@ public sealed class DeviceConfigViewModel : ObservableObject
     private string _editPort = "22";
     private bool _editIsCisco = true;
     private string _editUsername = string.Empty;
+    private bool _editUseKey;
+    private string _editKeyPath = string.Empty;
     private string _editorError = string.Empty;
 
     public DeviceConfigViewModel(IDeviceConnector connector, AlertEngine engine)
@@ -190,7 +192,13 @@ public sealed class DeviceConfigViewModel : ObservableObject
     public string EditHost
     {
         get => _editHost;
-        set => SetProperty(ref _editHost, value);
+        set
+        {
+            if (SetProperty(ref _editHost, value))
+            {
+                OnPropertyChanged(nameof(KeySetupHelp));
+            }
+        }
     }
 
     public string EditPort
@@ -230,8 +238,67 @@ public sealed class DeviceConfigViewModel : ObservableObject
     public string EditUsername
     {
         get => _editUsername;
-        set => SetProperty(ref _editUsername, value);
+        set
+        {
+            if (SetProperty(ref _editUsername, value))
+            {
+                OnPropertyChanged(nameof(KeySetupHelp));
+            }
+        }
     }
+
+    /// <summary>Bound to the "SSH key" login option.</summary>
+    public bool EditUseKey
+    {
+        get => _editUseKey;
+        set
+        {
+            if (value && !_editUseKey)
+            {
+                _editUseKey = true;
+                RaiseAuthModeChanged();
+            }
+        }
+    }
+
+    /// <summary>Bound to the "Password" login option.</summary>
+    public bool EditUsePassword
+    {
+        get => !_editUseKey;
+        set
+        {
+            if (value && _editUseKey)
+            {
+                _editUseKey = false;
+                RaiseAuthModeChanged();
+            }
+        }
+    }
+
+    /// <summary>Full path of the private key file. Filled by typing or by the Browse button.</summary>
+    public string EditKeyPath
+    {
+        get => _editKeyPath;
+        set => SetProperty(ref _editKeyPath, value);
+    }
+
+    /// <summary>Set from the passphrase PasswordBox in code-behind.</summary>
+    public string EditKeyPassphrase { get; set; } = string.Empty;
+
+    public string PassphraseHint => _editingId is not null && HasStoredPassphrase
+        ? "Key passphrase (leave empty to keep the current one)"
+        : "Key passphrase (empty if the key has none)";
+
+    /// <summary>The commands to create a key and install it on a Linux server, shown in key mode.</summary>
+    public string KeySetupHelp =>
+        "1 · On this PC (PowerShell), create a key pair and give it a passphrase:\n" +
+        "     ssh-keygen -t ed25519 -C \"qorvaxis\"\n" +
+        "2 · Copy the PUBLIC half to the server (one line):\n" +
+        "     type $env:USERPROFILE\\.ssh\\id_ed25519.pub | ssh " + (string.IsNullOrWhiteSpace(EditUsername) ? "user" : EditUsername.Trim()) + "@" + (string.IsNullOrWhiteSpace(EditHost) ? "host" : EditHost.Trim()) +
+        " \"mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys\"\n" +
+        "3 · Here, pick the PRIVATE key: %USERPROFILE%\\.ssh\\id_ed25519 (not the .pub file).";
+
+    private bool HasStoredPassphrase => _editingId is not null && !string.IsNullOrEmpty(_store.All.FirstOrDefault(d => d.Id == _editingId)?.ProtectedKeyPassphrase);
 
     /// <summary>Set from the PasswordBox in code-behind (PasswordBox can't be data-bound, on purpose).</summary>
     public string EditPassword { get; set; } = string.Empty;
@@ -244,7 +311,16 @@ public sealed class DeviceConfigViewModel : ObservableObject
         private set => SetProperty(ref _editorError, value);
     }
 
-    public string PasswordHint => _editingId is null ? "Password" : "Password (leave empty to keep the current one)";
+    public string PasswordHint => _editingId is not null && HasStoredPassword ? "Password (leave empty to keep the current one)" : "Password";
+
+    private bool HasStoredPassword => _editingId is not null && !string.IsNullOrEmpty(_store.All.FirstOrDefault(d => d.Id == _editingId)?.ProtectedPassword);
+
+    private void RaiseAuthModeChanged()
+    {
+        OnPropertyChanged(nameof(EditUseKey));
+        OnPropertyChanged(nameof(EditUsePassword));
+        OnPropertyChanged(nameof(KeySetupHelp));
+    }
 
     private void LoadDevices(Guid? select = null)
     {
@@ -339,14 +415,15 @@ public sealed class DeviceConfigViewModel : ObservableObject
 
         DeviceProfile device = Selected.Profile;
         IsBusy = true;
-        StatusText = $"Connecting to {device.Host}:{device.Port} over SSH…";
+        StatusText = $"Connecting to {device.Host}:{device.Port} over SSH ({device.AuthLabel} login)…";
         AppAuditLog.Write($"Backup started: {device.Name} ({device.Host})");
 
         try
         {
             var credentials = new DeviceCredentials(
                 SecretProtector.Unprotect(device.ProtectedPassword),
-                SecretProtector.Unprotect(device.ProtectedEnableSecret));
+                SecretProtector.Unprotect(device.ProtectedEnableSecret),
+                SecretProtector.Unprotect(device.ProtectedKeyPassphrase));
 
             FetchResult fetched = await _connector.FetchConfigAsync(device, credentials, CancellationToken.None);
 
@@ -430,11 +507,16 @@ public sealed class DeviceConfigViewModel : ObservableObject
         }
 
         EditUsername = device?.Username ?? string.Empty;
+        _editUseKey = device?.AuthMethod == SshAuthMethod.PrivateKey;
+        RaiseAuthModeChanged();
+        EditKeyPath = device?.PrivateKeyPath ?? string.Empty;
+        EditKeyPassphrase = string.Empty;
         EditPassword = string.Empty;
         EditEnableSecret = string.Empty;
         EditorError = string.Empty;
         OnPropertyChanged(nameof(EditorTitle));
         OnPropertyChanged(nameof(PasswordHint));
+        OnPropertyChanged(nameof(PassphraseHint));
         IsEditing = true;
     }
 
@@ -454,7 +536,17 @@ public sealed class DeviceConfigViewModel : ObservableObject
             return;
         }
 
-        if (existing is null && string.IsNullOrEmpty(EditPassword))
+        string keyPath = Environment.ExpandEnvironmentVariables(EditKeyPath.Trim().Trim('"'));
+        if (EditUseKey)
+        {
+            string? keyProblem = CheckKeyFile(keyPath);
+            if (keyProblem is not null)
+            {
+                EditorError = keyProblem;
+                return;
+            }
+        }
+        else if (string.IsNullOrEmpty(EditPassword) && string.IsNullOrEmpty(existing?.ProtectedPassword))
         {
             EditorError = "Enter the password for this account.";
             return;
@@ -468,9 +560,26 @@ public sealed class DeviceConfigViewModel : ObservableObject
         device.Port = port;
         device.Kind = EditIsCisco ? DeviceKind.CiscoIos : DeviceKind.LinuxServer;
         device.Username = EditUsername.Trim();
-        if (!string.IsNullOrEmpty(EditPassword))
+        if (EditUseKey)
         {
-            device.ProtectedPassword = SecretProtector.Protect(EditPassword);
+            device.AuthMethod = SshAuthMethod.PrivateKey;
+            device.PrivateKeyPath = keyPath;
+            if (!string.IsNullOrEmpty(EditKeyPassphrase))
+            {
+                device.ProtectedKeyPassphrase = SecretProtector.Protect(EditKeyPassphrase);
+            }
+
+            device.ProtectedPassword = string.Empty; // least privilege: don't keep a secret we no longer use
+        }
+        else
+        {
+            device.AuthMethod = SshAuthMethod.Password;
+            device.PrivateKeyPath = null;
+            device.ProtectedKeyPassphrase = string.Empty;
+            if (!string.IsNullOrEmpty(EditPassword))
+            {
+                device.ProtectedPassword = SecretProtector.Protect(EditPassword);
+            }
         }
 
         if (!string.IsNullOrEmpty(EditEnableSecret))
@@ -484,13 +593,47 @@ public sealed class DeviceConfigViewModel : ObservableObject
         }
 
         _store.Save(device);
-        AppAuditLog.Write($"{(existing is null ? "Device added" : "Device edited")}: {device.Name} ({device.Host}, {device.KindLabel})");
+        AppAuditLog.Write($"{(existing is null ? "Device added" : "Device edited")}: {device.Name} ({device.Host}, {device.KindLabel}, {device.AuthLabel} login)");
 
         EditPassword = string.Empty;
         EditEnableSecret = string.Empty;
+        EditKeyPassphrase = string.Empty;
         IsEditing = false;
-        StatusText = $"Saved {device.Name}. The password is encrypted with Windows DPAPI. Press Back up now to connect.";
+        StatusText = device.AuthMethod == SshAuthMethod.PrivateKey
+            ? $"Saved {device.Name} with SSH key {Path.GetFileName(device.PrivateKeyPath)}. The passphrase (if any) is encrypted with Windows DPAPI. Press Back up now to connect."
+            : $"Saved {device.Name}. The password is encrypted with Windows DPAPI. Press Back up now to connect.";
         LoadDevices(device.Id);
+    }
+
+    /// <summary>Catches the common key mistakes before the first connection. Returns null if the file looks usable.</summary>
+    internal static string? CheckKeyFile(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return "Pick your private key file (Browse…).";
+        }
+
+        if (path.EndsWith(".pub", StringComparison.OrdinalIgnoreCase))
+        {
+            return "That's the PUBLIC key (.pub). It goes on the server; pick the private key next to it (same name, no .pub).";
+        }
+
+        if (!File.Exists(path))
+        {
+            return "Key file not found. Check the path.";
+        }
+
+        try
+        {
+            using var reader = new StreamReader(path);
+            string firstLine = reader.ReadLine() ?? string.Empty;
+            bool looksPrivate = firstLine.Contains("PRIVATE KEY", StringComparison.Ordinal) || firstLine.StartsWith("PuTTY-User-Key-File", StringComparison.Ordinal);
+            return looksPrivate ? null : "That file doesn't look like a private key (it should start with -----BEGIN OPENSSH PRIVATE KEY-----).";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Can't read the key file: {ex.Message}";
+        }
     }
 
     private void DeleteDevice()

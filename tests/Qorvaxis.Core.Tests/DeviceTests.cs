@@ -155,6 +155,33 @@ public sealed class DeviceTests : IDisposable
     }
 
     [Fact]
+    public void Ssh_key_login_settings_are_saved_and_old_files_default_to_password()
+    {
+        string path = Path.Combine(_folder, "devices.json");
+
+        // A devices.json written by v1.0, before key login existed.
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(path, "[{\"Name\":\"old\",\"Host\":\"10.20.20.10\",\"Kind\":1,\"Username\":\"aaron\"}]");
+        DeviceProfile old = Assert.Single(new DeviceStore(path).All);
+        Assert.Equal(SshAuthMethod.Password, old.AuthMethod);
+        Assert.Equal("password", old.AuthLabel);
+
+        var store = new DeviceStore(path);
+        old = Assert.Single(store.All);
+        old.AuthMethod = SshAuthMethod.PrivateKey;
+        old.PrivateKeyPath = @"C:\Users\HP\.ssh\id_ed25519";
+        old.ProtectedKeyPassphrase = SecretProtector.Protect("correct horse");
+        store.Save(old);
+
+        DeviceProfile reloaded = Assert.Single(new DeviceStore(path).All);
+        Assert.Equal(SshAuthMethod.PrivateKey, reloaded.AuthMethod);
+        Assert.Equal(@"C:\Users\HP\.ssh\id_ed25519", reloaded.PrivateKeyPath);
+        Assert.Equal("correct horse", SecretProtector.Unprotect(reloaded.ProtectedKeyPassphrase));
+        Assert.DoesNotContain("correct horse", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.Equal("SSH key", reloaded.AuthLabel);
+    }
+
+    [Fact]
     public void Inventory_reports_an_ip_that_moved_to_another_mac_once()
     {
         var inventory = new DeviceInventory(Path.Combine(_folder, "known.json"));

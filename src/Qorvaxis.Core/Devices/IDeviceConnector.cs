@@ -1,7 +1,10 @@
 namespace Qorvaxis.Core.Devices;
 
-/// <summary>What Qorvaxis needs to log into a device.</summary>
-public sealed record DeviceCredentials(string Password, string EnableSecret);
+/// <summary>What Qorvaxis needs to log into a device (decrypted just before connecting).</summary>
+/// <param name="Password">Login password (password auth only).</param>
+/// <param name="EnableSecret">Cisco enable secret, if the login lands in user mode.</param>
+/// <param name="KeyPassphrase">Passphrase for the private key (key auth only; empty if the key has none).</param>
+public sealed record DeviceCredentials(string Password, string EnableSecret, string KeyPassphrase = "");
 
 /// <summary>The configuration pulled from a device, plus the SSH host key it presented.</summary>
 public sealed record FetchResult(string Config, string HostKeyFingerprint);

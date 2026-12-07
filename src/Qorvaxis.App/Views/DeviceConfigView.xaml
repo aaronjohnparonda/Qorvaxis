@@ -181,6 +181,8 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.ColumnSpan="3" Style="{StaticResource H2}" Text="{Binding EditorTitle}" />
@@ -211,21 +213,52 @@
                             <TextBox Style="{StaticResource DarkTextBox}" Height="40" Text="{Binding EditUsername, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Username" />
                         </StackPanel>
                         <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,12,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Log in with" />
+                            <StackPanel Orientation="Horizontal" Height="40">
+                                <RadioButton Style="{StaticResource PillRadio}" GroupName="AuthMethod" Content="Password" IsChecked="{Binding EditUsePassword}" />
+                                <RadioButton Style="{StaticResource PillRadio}" GroupName="AuthMethod" Content="SSH key" IsChecked="{Binding EditUseKey}"
+                                             ToolTip="Public key authentication: the server keeps only your public key, so there is no password to brute-force." />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Password login -->
+                        <StackPanel Grid.Row="4" Margin="0,12,0,0" Visibility="{Binding EditUsePassword, Converter={StaticResource BoolToVis}}">
                             <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding PasswordHint}" />
                             <PasswordBox x:Name="PasswordInput" Style="{StaticResource DarkPasswordBox}" PasswordChanged="OnPasswordChanged" AutomationProperties.Name="Password" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,12,0,0" Visibility="{Binding EditIsCisco, Converter={StaticResource BoolToVis}}">
+                        <!-- Key login -->
+                        <StackPanel Grid.Row="4" Margin="0,12,0,0" Visibility="{Binding EditUseKey, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Private key file" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Height="40" Style="{StaticResource SecondaryButton}" Content="Browse…" Click="OnBrowseKey" />
+                                <TextBox Style="{StaticResource DarkTextBox}" Height="40" Text="{Binding EditKeyPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Private key file" />
+                            </DockPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,12,0,0" Visibility="{Binding EditUseKey, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding PassphraseHint}" />
+                            <PasswordBox x:Name="PassphraseInput" Style="{StaticResource DarkPasswordBox}" PasswordChanged="OnPassphraseChanged" AutomationProperties.Name="Key passphrase" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="5" Grid.Column="2" Margin="0,12,0,0" Visibility="{Binding EditIsCisco, Converter={StaticResource BoolToVis}}">
                             <TextBlock Style="{StaticResource FieldLabel}" Text="Enable secret (only if the login lands in > mode)" />
                             <PasswordBox x:Name="EnableInput" Style="{StaticResource DarkPasswordBox}" PasswordChanged="OnEnableChanged" AutomationProperties.Name="Enable secret" />
                         </StackPanel>
 
-                        <Border Grid.Row="5" Grid.ColumnSpan="3" Margin="0,16,0,0" Padding="12,10" CornerRadius="10" Background="{StaticResource DeepBrush}">
-                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" LineHeight="18"
-                                       Text="Passwords are encrypted with Windows DPAPI before saving: only your Windows account on this PC can decrypt them. On first connection Qorvaxis saves the device's SSH host key and refuses to connect if it ever changes. Example (tonight's lab): web01 · Linux server · 10.20.20.10 · 22 · aaron." />
+                        <Border Grid.Row="6" Grid.ColumnSpan="3" Margin="0,16,0,0" Padding="12,10" CornerRadius="10" Background="{StaticResource DeepBrush}"
+                                Visibility="{Binding EditUseKey, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="First time with SSH keys?" />
+                                <TextBox Margin="0,6,0,0" Style="{StaticResource CodeBox}" TextWrapping="Wrap" Text="{Binding KeySetupHelp, Mode=OneWay}" />
+                            </StackPanel>
                         </Border>
 
-                        <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Margin="0,16,0,0" Orientation="Horizontal">
+                        <Border Grid.Row="7" Grid.ColumnSpan="3" Margin="0,16,0,0" Padding="12,10" CornerRadius="10" Background="{StaticResource DeepBrush}">
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" LineHeight="18"
+                                       Text="Passwords and key passphrases are encrypted with Windows DPAPI before saving: only your Windows account on this PC can decrypt them. The private key itself stays where it is and is never copied. On first connection Qorvaxis saves the device's SSH host key and refuses to connect if it ever changes. Example lab: web01 · Linux server · 10.20.20.10 · 22 · aaron." />
+                        </Border>
+
+                        <StackPanel Grid.Row="8" Grid.ColumnSpan="3" Margin="0,16,0,0" Orientation="Horizontal">
                             <Button Style="{StaticResource PrimaryButton}" Content="Save device" Command="{Binding SaveDeviceCommand}" />
                             <Button Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="Cancel" Command="{Binding CancelEditCommand}" />
                             <TextBlock Margin="16,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource DangerTextBrush}" FontSize="12.5" Text="{Binding EditorError}" />
