@@ -10,17 +10,19 @@ public sealed record PortChip(string Label, bool IsRisky, string Tooltip);
 /// <summary>One row in the Scanner results table.</summary>
 public sealed class HostRowViewModel
 {
-    public HostRowViewModel(InventoryEntry entry, bool portsChecked)
+    public HostRowViewModel(InventoryEntry entry, bool portsChecked, bool isThisPc = false)
     {
         DiscoveredHost host = entry.Host;
 
         Ip = host.Address.ToString();
         Mac = host.MacAddress ?? "—";
         DeviceName = host.Hostname
-            ?? (IPAddress.IsLoopback(host.Address) ? "This PC (loopback)" : "Unknown host");
-        Reachability = host.RepliedToPing
-            ? $"ping reply · {(host.RoundTripMs is null or 0 ? "<1" : host.RoundTripMs.ToString())} ms"
-            : "no ping reply · found by ARP";
+            ?? (IPAddress.IsLoopback(host.Address) ? "This PC (loopback)" : isThisPc ? "This PC" : "Unknown host");
+        Reachability = isThisPc
+            ? "this PC · self-scan, firewall bypassed"
+            : host.RepliedToPing
+                ? $"ping reply · {(host.RoundTripMs is null or 0 ? "<1" : host.RoundTripMs.ToString())} ms"
+                : "no ping reply · found by ARP";
 
         IsNew = entry.IsNew;
         StatusLabel = IsNew ? "New · Unknown" : "Online";

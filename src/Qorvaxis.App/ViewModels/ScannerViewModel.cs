@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Net;
 using System.Windows.Input;
 using Qorvaxis.Core.Common;
 using Qorvaxis.Core.Detection;
@@ -235,17 +236,24 @@ public sealed class ScannerViewModel : ObservableObject
         try
         {
             IReadOnlyList<DiscoveredHost> hosts = await _scanner.ScanAsync(range, mode, progress, cancellation.Token);
+            IReadOnlySet<IPAddress> thisPc = LocalAddresses.Current();
             InventoryReport report = await Task.Run(() =>
             {
                 InventoryReport r = _inventory.Reconcile(hosts, DateTime.UtcNow);
-                _engine.ProcessScan(r, DateTime.Now); // new devices, MAC changes, risky services → Alerts
+                _engine.ProcessScan(r, DateTime.Now, thisPc); // new devices, MAC changes, risky services → Alerts
                 return r;
             });
 
             foreach (InventoryEntry entry in report.Entries)
             {
-                Results.Add(new HostRowViewModel(entry, portsChecked: mode == ScanMode.PingAndCommonPorts));
+                Results.Add(new HostRowViewModel(entry, portsChecked: mode == ScanMode.PingAndCommonPorts,
+                    isThisPc: LocalAddresses.IsThisPc(entry.Host.Address, thisPc)));
             }
+
+            List<string> selfScanned = report.Entries
+                .Where(e => e.Host.OpenPorts.Count > 0 && LocalAddresses.IsThisPc(e.Host.Address, thisPc))
+                .Select(e => e.Host.Address.ToString())
+                .ToList();
 
             DevicesFound = report.Entries.Count;
             NewDevices = report.NewCount;
@@ -264,6 +272,11 @@ public sealed class ScannerViewModel : ObservableObject
             if (report.IsBaseline && DevicesFound > 0)
             {
                 ProgressText += " This first scan is now your baseline: future scans will flag any device not seen before.";
+            }
+
+            if (selfScanned.Count > 0 && mode == ScanMode.PingAndCommonPorts)
+            {
+                ProgressText += $" Note: {string.Join(", ", selfScanned)} is this PC. Its ports were checked from itself, which bypasses its own firewall: confirm real exposure from another host.";
             }
 
             if (DevicesFound == 0)

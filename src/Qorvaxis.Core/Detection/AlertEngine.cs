@@ -1,8 +1,10 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using Qorvaxis.Core.Common;
 using Qorvaxis.Core.Devices;
 using Qorvaxis.Core.Inventory;
 using Qorvaxis.Core.Logging;
+using Qorvaxis.Core.Networking;
 using Qorvaxis.Core.Scanning;
 
 namespace Qorvaxis.Core.Detection;
@@ -35,6 +37,9 @@ public sealed partial class AlertEngine
     // ip:port of SSH connections already counted, so one attempt that sshd logs on two lines
     // ("Invalid user x" then "Failed password for invalid user x") is counted once.
     private readonly Dictionary<string, (DateTime Time, bool MarkerOnly)> _countedConnections = [];
+
+    // Usernames tried per source IP, so a later success can be compared with what failed.
+    private readonly Dictionary<string, List<(DateTime Time, string User)>> _failedUsers = [];
     private readonly Dictionary<string, List<(DateTime Time, int Port, string Line)>> _deniedPackets = [];
 
     public AlertEngine(string? path = null)
@@ -90,7 +95,7 @@ public sealed partial class AlertEngine
     [GeneratedRegex(@"%SEC_LOGIN-\d-LOGIN_FAILED: Login failed \[user: (?<user>[^\]]*)\] \[Source: (?<ip>\d{1,3}(?:\.\d{1,3}){3})\]")]
     private static partial Regex CiscoFailedLogin();
 
-    [GeneratedRegex(@"Accepted (?:password|publickey|keyboard-interactive/pam) for (?<user>\S+) from (?<ip>\d{1,3}(?:\.\d{1,3}){3})")]
+    [GeneratedRegex(@"Accepted (?<method>password|publickey|keyboard-interactive/pam) for (?<user>\S+) from (?<ip>\d{1,3}(?:\.\d{1,3}){3})")]
     private static partial Regex LinuxAcceptedLogin();
 
     [GeneratedRegex(@"%SEC_LOGIN-\d-LOGIN_SUCCESS: Login Success \[user: (?<user>[^\]]*)\] \[Source: (?<ip>\d{1,3}(?:\.\d{1,3}){3})\]")]
@@ -124,7 +129,7 @@ public sealed partial class AlertEngine
         }
         else if (Match(message.Message, LinuxAcceptedLogin(), CiscoAcceptedLogin()) is { } accepted)
         {
-            OnAcceptedLogin(accepted.Groups["ip"].Value, accepted.Groups["user"].Value, message.Source, now, line);
+            OnAcceptedLogin(accepted.Groups["ip"].Value, accepted.Groups["user"].Value, accepted.Groups["method"].Value, message.Source, now, line);
         }
 
         if (Match(message.Message, CiscoAclDeny(), FirewallDeny()) is { } denied
@@ -174,6 +179,14 @@ public sealed partial class AlertEngine
             if (CountsAsNewAttempt(ip, port, isMarker, now))
             {
                 history.Add((now, line));
+                if (!_failedUsers.TryGetValue(ip, out List<(DateTime Time, string User)>? users))
+                {
+                    users = [];
+                    _failedUsers[ip] = users;
+                }
+
+                users.RemoveAll(u => u.Time < now - SuccessAfterFailureWindow);
+                users.Add((now, user));
             }
 
             recent = history.Count(h => h.Time >= now - BruteForceWindow);
@@ -230,23 +243,60 @@ public sealed partial class AlertEngine
         return !(seen && previous.MarkerOnly);
     }
 
-    private void OnAcceptedLogin(string ip, string user, string target, DateTime now, string line)
+    private void OnAcceptedLogin(string ip, string user, string method, string target, DateTime now, string line)
     {
         int failuresBefore;
+        List<string> usersTried;
         lock (_sync)
         {
             failuresBefore = Window(_failedLogins, ip, now - SuccessAfterFailureWindow).Count;
+            usersTried = _failedUsers.TryGetValue(ip, out List<(DateTime Time, string User)>? users)
+                ? users.Where(u => u.Time >= now - SuccessAfterFailureWindow).Select(u => u.User).Distinct(StringComparer.Ordinal).ToList()
+                : [];
         }
 
-        if (failuresBefore >= 3)
+        if (failuresBefore < 3)
         {
-            Raise("login-after-failures", AlertSeverity.High, $"Successful login after repeated failures on {target}",
-                ip, target,
-                $"{user} logged in from {ip} after {failuresBefore} failed attempts in the last {SuccessAfterFailureWindow.TotalMinutes:0} minutes. The password may have been guessed.",
-                mitre: "T1078 · Valid Accounts",
-                response: $"Treat as a possible compromise:\n1. Ask the owner of '{user}' whether it was them.\n2. If not: disable the account and kill its sessions (Linux: sudo pkill -KILL -u {user}).\n3. Change the password everywhere it's used.\n4. Review what the session did: last, /var/log/auth.log, bash history.\n5. Block {ip} as in the brute-force response.",
-                evidence: line, now, TimeSpan.FromMinutes(30));
+            return;
         }
+
+        bool sameAccount = usersTried.Contains(user, StringComparer.Ordinal);
+        bool keyLogin = method == "publickey";
+        string tried = usersTried.Count == 0 ? "unknown" : string.Join(", ", usersTried.Take(8)) + (usersTried.Count > 8 ? ", …" : string.Empty);
+        string investigate = $"1. Ask the owner of '{user}' whether it was them.\n2. If not: disable the account and kill its sessions (Linux: sudo pkill -KILL -u {user}).\n"
+                             + "3. Review what the session did: last, /var/log/auth.log, bash history.\n"
+                             + $"4. Block {ip} as in the brute-force response.";
+
+        // Tuning: a key login can't be the result of password guessing. If the failures were also for
+        // other usernames, this is most often an admin or scanner on the same machine, so it's Medium.
+        AlertSeverity severity;
+        string summary;
+        string response;
+        if (keyLogin && !sameAccount)
+        {
+            severity = AlertSeverity.Medium;
+            summary = $"{user} logged in with an SSH key from {ip}, which had {failuresBefore} failed attempts in the last {SuccessAfterFailureWindow.TotalMinutes:0} minutes for other usernames ({tried}). "
+                      + "Keys can't be guessed, so this is usually an admin or scanner on the same machine. Still confirm: it also fits an attacker who already has a stolen key.";
+            response = $"Lower risk, but verify:\n1. Is {ip} an admin workstation or an authorized scanner? If yes, mark Resolved with that reason.\n2. If not, treat the key as stolen: remove it from ~{user}/.ssh/authorized_keys on {target} and continue below.\n" + investigate;
+        }
+        else if (keyLogin)
+        {
+            severity = AlertSeverity.High;
+            summary = $"{user} logged in with an SSH key from {ip} after {failuresBefore} failed attempts for the same account. Keys can't be brute-forced: either the owner retried (wrong key or passphrase), or someone has the private key.";
+            response = "Confirm with the owner. If it wasn't them, the key is compromised: remove it from authorized_keys, rotate keys, then:\n" + investigate;
+        }
+        else
+        {
+            severity = AlertSeverity.High;
+            summary = $"{user} logged in with a {method} from {ip} after {failuresBefore} failed attempts in the last {SuccessAfterFailureWindow.TotalMinutes:0} minutes (usernames tried: {tried}). The password may have been guessed.";
+            response = "Treat as a possible compromise:\n" + investigate + "\n5. Change the password everywhere it's used. Long term: SSH keys only.";
+        }
+
+        Raise("login-after-failures", severity, $"Successful login after repeated failures on {target}",
+            ip, target, summary,
+            mitre: "T1078 · Valid Accounts",
+            response: response,
+            evidence: line, now, TimeSpan.FromMinutes(30));
     }
 
     private void OnDeniedPacket(string source, string destination, int port, DateTime now, string line)
@@ -311,7 +361,8 @@ public sealed partial class AlertEngine
     // ------------------------------------------------------------------ scan rules
 
     /// <summary>Raises alerts for new devices, IP-to-MAC changes and risky open services.</summary>
-    public void ProcessScan(InventoryReport report, DateTime now)
+    /// <param name="thisPc">Addresses of the PC running the scan. Findings on them come from a self-scan, which bypasses the local firewall.</param>
+    public void ProcessScan(InventoryReport report, DateTime now, IReadOnlySet<IPAddress>? thisPc = null)
     {
         foreach (InventoryEntry entry in report.Entries.Where(e => e.IsNew))
         {
@@ -337,9 +388,25 @@ public sealed partial class AlertEngine
 
         foreach (InventoryEntry entry in report.Entries)
         {
+            bool selfScan = LocalAddresses.IsThisPc(entry.Host.Address, thisPc);
             foreach (PortInfo port in entry.Host.OpenPorts.Where(p => p.IsRisky))
             {
                 string ip = entry.Host.Address.ToString();
+                if (selfScan)
+                {
+                    // Tuning: the scan went from this PC to itself, so the firewall never saw it. We know the
+                    // service is listening, not that the network can reach it: Low until verified from elsewhere.
+                    Raise("risky-service", AlertSeverity.Low, $"{port.Service} listening on this PC ({ip})",
+                        ip, port.Port.ToString(),
+                        $"{ip} is the PC running Qorvaxis, and {port.Service} (port {port.Port}) is listening on it. {port.RiskReason} "
+                        + "This was a self-scan, which bypasses this PC's own firewall, so it shows what is listening, not what others can reach.",
+                        mitre: "T1021 · Remote Services",
+                        response: $"1. Verify from ANOTHER host on the network, e.g. on Linux:  nc -zv -w 2 {ip} {port.Port}\n   succeeded = really exposed · timed out = blocked by the firewall · refused = closed.\n"
+                                  + $"2. If it's exposed and not needed, stop the service or block port {port.Port} for that network (Windows: disable the binding or add a firewall rule).",
+                        evidence: $"{now:HH:mm:ss}  scan (self)  {ip}:{port.Port} listening ({port.Service})", now, TimeSpan.FromHours(24));
+                    continue;
+                }
+
                 Raise("risky-service", AlertSeverity.Medium, $"{port.Service} exposed on {ip}",
                     ip, port.Port.ToString(),
                     $"{ip} accepts connections on port {port.Port} ({port.Service}). {port.RiskReason}",

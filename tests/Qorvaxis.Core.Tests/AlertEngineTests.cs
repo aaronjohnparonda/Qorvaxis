@@ -128,6 +128,56 @@ public sealed class AlertEngineTests : IDisposable
     }
 
     [Fact]
+    public void Key_login_after_failures_for_other_users_is_medium()
+    {
+        // Yesterday's real lab case: attacker1..8 failed, then the admin logged in with his key from the same PC.
+        AlertEngine engine = NewEngine();
+        for (int i = 1; i <= 8; i++)
+        {
+            engine.ProcessLog(Log($"Invalid user attacker{i} from 10.20.20.1 port {50000 + i}", T0.AddSeconds(i)));
+        }
+
+        engine.ProcessLog(Log("Accepted publickey for aaron from 10.20.20.1 port 50100 ssh2: ED25519 SHA256:abc", T0.AddMinutes(2)));
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "login-after-failures");
+        Assert.Equal(AlertSeverity.Medium, alert.Severity);
+        Assert.Contains("other usernames", alert.Summary);
+        Assert.Contains("attacker1", alert.Summary);
+    }
+
+    [Fact]
+    public void Key_login_after_failures_for_the_same_user_stays_high()
+    {
+        AlertEngine engine = NewEngine();
+        for (int i = 0; i < 3; i++)
+        {
+            engine.ProcessLog(Log($"Connection closed by authenticating user aaron 10.20.66.5 port {40000 + i} [preauth]", T0.AddSeconds(i)));
+        }
+
+        engine.ProcessLog(Log("Accepted publickey for aaron from 10.20.66.5 port 40100 ssh2", T0.AddMinutes(1)));
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "login-after-failures");
+        Assert.Equal(AlertSeverity.High, alert.Severity);
+        Assert.Contains("same account", alert.Summary);
+    }
+
+    [Fact]
+    public void Risky_port_found_by_scanning_this_pc_is_low_and_explains_the_self_scan()
+    {
+        AlertEngine engine = NewEngine();
+        var me = IPAddress.Parse("10.20.20.1");
+        var host = new DiscoveredHost { Address = me, OpenPorts = [PortCatalog.Describe(445)] };
+        var report = new InventoryReport(false, [new InventoryEntry(host, false, T0)]);
+
+        engine.ProcessScan(report, T0, new HashSet<IPAddress> { me });
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "risky-service");
+        Assert.Equal(AlertSeverity.Low, alert.Severity);
+        Assert.Contains("self-scan", alert.Summary);
+        Assert.Contains("nc -zv -w 2 10.20.20.1 445", alert.Response);
+    }
+
+    [Fact]
     public void Denied_packets_on_many_ports_are_a_port_scan()
     {
         AlertEngine engine = NewEngine();
