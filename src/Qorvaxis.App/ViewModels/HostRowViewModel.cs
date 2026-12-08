@@ -19,7 +19,7 @@ public sealed class HostRowViewModel
         DeviceName = host.Hostname
             ?? (IPAddress.IsLoopback(host.Address) ? "This PC (loopback)" : isThisPc ? "This PC" : "Unknown host");
         Reachability = isThisPc
-            ? "this PC · self-scan, firewall bypassed"
+            ? "this PC · self-scan"
             : host.RepliedToPing
                 ? $"ping reply · {(host.RoundTripMs is null or 0 ? "<1" : host.RoundTripMs.ToString())} ms"
                 : "no ping reply · found by ARP";

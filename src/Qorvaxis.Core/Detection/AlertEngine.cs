@@ -42,6 +42,15 @@ public sealed partial class AlertEngine
     private readonly Dictionary<string, List<(DateTime Time, string User)>> _failedUsers = [];
     private readonly Dictionary<string, List<(DateTime Time, int Port, string Line)>> _deniedPackets = [];
 
+    /// <summary>
+    /// Where the engine learns this PC's own IPv4 addresses (cached for a minute). Replaceable in tests.
+    /// Used to recognise Qorvaxis's own scans in firewall logs, like a scanner allowlist in a real SOC.
+    /// </summary>
+    public Func<IReadOnlySet<IPAddress>> ThisPcAddresses { get; init; } = LocalAddresses.Current;
+
+    private IReadOnlySet<IPAddress>? _thisPcCache;
+    private DateTime _thisPcCachedAt;
+
     public AlertEngine(string? path = null)
     {
         _path = path ?? AppPaths.File("alerts.json");
@@ -309,7 +318,18 @@ public sealed partial class AlertEngine
             distinctPorts = history.Select(h => h.Port).Distinct().Count();
         }
 
-        if (distinctPorts >= PortScanThreshold)
+        if (distinctPorts >= PortScanThreshold && IsThisPc(source, now))
+        {
+            // Tuning (scanner allowlist): Qorvaxis's own port check is blocked by the target's firewall
+            // and shows up in its logs. Keep it visible, but Low and labelled.
+            Raise("port-scan", AlertSeverity.Low, $"Port scan from this PC ({source}): probably your own Qorvaxis scan",
+                source, destination,
+                $"{source} is the PC running Qorvaxis. It was blocked on {distinctPorts} different ports of {destination} in {PortScanWindow.TotalSeconds:0} seconds, which is what a Qorvaxis scan with port checks looks like through a firewall.",
+                mitre: "T1046 · Network Service Discovery",
+                response: $"1. Check the Scanner: did you scan {destination} at this time? If yes, mark Resolved (authorized scanner).\n2. If you didn't, something else on this PC is scanning: look for unknown processes (Get-NetTCPConnection -RemoteAddress {destination}).",
+                evidence: line, now, TimeSpan.FromMinutes(30));
+        }
+        else if (distinctPorts >= PortScanThreshold)
         {
             Raise("port-scan", AlertSeverity.Medium, $"Port scan from {source}",
                 source, destination,
@@ -317,6 +337,25 @@ public sealed partial class AlertEngine
                 mitre: "T1046 · Network Service Discovery",
                 response: $"1. Identify {source}: is it an authorized scanner (like Qorvaxis or a vulnerability scanner)?\n2. If not, block it (see the brute-force response for the ACL) and check which ports were NOT blocked: those are what the attacker found.\n3. Watch for follow-up activity from {source}: logins, exploitation attempts.",
                 evidence: line, now, TimeSpan.FromMinutes(30));
+        }
+    }
+
+    private bool IsThisPc(string ip, DateTime now)
+    {
+        if (!IPAddress.TryParse(ip, out IPAddress? address))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (_thisPcCache is null || now - _thisPcCachedAt > TimeSpan.FromMinutes(1) || now < _thisPcCachedAt)
+            {
+                _thisPcCache = ThisPcAddresses();
+                _thisPcCachedAt = now;
+            }
+
+            return LocalAddresses.IsThisPc(address, _thisPcCache);
         }
     }
 
@@ -515,6 +554,11 @@ public sealed partial class AlertEngine
                 existing.LastSeen = now;
                 existing.Summary = summary;
                 existing.Title = title;
+
+                // Follow the rule's current verdict: a tuned rule may lower (or raise) the severity, and the
+                // recommended response must match the new summary.
+                existing.Severity = severity;
+                existing.Response = response;
                 if (replaceEvidence)
                 {
                     existing.Evidence.Clear();

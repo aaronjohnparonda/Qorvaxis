@@ -178,6 +178,37 @@ public sealed class AlertEngineTests : IDisposable
     }
 
     [Fact]
+    public void An_open_alert_takes_the_new_severity_when_the_rule_re_evaluates()
+    {
+        // Real case: a Medium "SMB exposed" alert from an old build stayed Medium after the self-scan tuning.
+        AlertEngine engine = NewEngine();
+        var me = IPAddress.Parse("10.20.20.1");
+        var report = new InventoryReport(false, [new InventoryEntry(new DiscoveredHost { Address = me, OpenPorts = [PortCatalog.Describe(445)] }, false, T0)]);
+
+        engine.ProcessScan(report, T0);                                        // not known as this PC → Medium
+        engine.ProcessScan(report, T0.AddMinutes(5), new HashSet<IPAddress> { me }); // now known as a self-scan → Low
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "risky-service");
+        Assert.Equal(AlertSeverity.Low, alert.Severity);
+        Assert.Contains("nc -zv", alert.Response);
+    }
+
+    [Fact]
+    public void Firewall_blocks_from_this_pc_are_a_low_self_scan_not_an_attack()
+    {
+        // Real case: a Qorvaxis scan of web01 (15 ports) was blocked by UFW and came back as "Port scan from 10.20.20.1".
+        AlertEngine engine = new(Path.Combine(_folder, "alerts.json")) { ThisPcAddresses = () => new HashSet<IPAddress> { IPAddress.Parse("10.20.20.1") } };
+        for (int port = 1; port <= 12; port++)
+        {
+            engine.ProcessLog(Log($"[UFW BLOCK] IN=enp0s8 OUT= SRC=10.20.20.1 DST=10.20.20.10 LEN=52 PROTO=TCP SPT=50000 DPT={port} SYN", T0.AddSeconds(port), severity: 4));
+        }
+
+        Alert alert = Assert.Single(engine.Snapshot(), a => a.RuleId == "port-scan");
+        Assert.Equal(AlertSeverity.Low, alert.Severity);
+        Assert.Contains("your own Qorvaxis scan", alert.Title);
+    }
+
+    [Fact]
     public void Denied_packets_on_many_ports_are_a_port_scan()
     {
         AlertEngine engine = NewEngine();
