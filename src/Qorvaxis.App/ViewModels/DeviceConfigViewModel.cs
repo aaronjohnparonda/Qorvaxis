@@ -455,7 +455,7 @@ public sealed class DeviceConfigViewModel : ObservableObject
             _pendingHostKey = ex.Actual;
             OnPropertyChanged(nameof(HasHostKeyWarning));
             _engine.ProcessHostKeyMismatch(device, ex.Expected, ex.Actual, DateTime.Now);
-            StatusText = "Stopped: the device's SSH host key changed. The password was NOT sent. See Alerts.";
+            StatusText = "Stopped: the device's SSH host key changed. Qorvaxis checks the key before logging in, so no password or key signature was sent. See Alerts.";
             AppAuditLog.Write($"Backup blocked: host key mismatch for {device.Name}");
         }
         catch (DeviceConnectionException ex)
