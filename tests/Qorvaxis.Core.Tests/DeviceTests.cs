@@ -59,6 +59,27 @@ public sealed class DeviceTests : IDisposable
         Assert.Equal("12 / 12", report.Score);
     }
 
+    [Theory]
+    [InlineData("SSH Enabled - version 2.0", true)]
+    [InlineData("SSH Enabled - version 1.99", false)]
+    public void Cisco_ssh_v2_check_trusts_show_ip_ssh_when_the_config_hides_it(string status, bool expected)
+    {
+        // IOS-XE 17.x (CML IOL) removed SSHv1 and no longer shows "ip ssh version 2" in show run.
+        string config = $"{HardeningAuditor.CiscoSshStatusPrefix}{status}\nhostname R1\nend\n";
+
+        AuditFinding finding = HardeningAuditor.AuditCiscoIos(config).Findings.Single(f => f.Rule == "SSH version 2 only");
+
+        Assert.Equal(expected, finding.Passed);
+    }
+
+    [Fact]
+    public void Cisco_ssh_v1_in_config_fails_even_if_status_line_says_v2()
+    {
+        string config = $"{HardeningAuditor.CiscoSshStatusPrefix}SSH Enabled - version 2.0\nip ssh version 1\nend\n";
+
+        Assert.False(HardeningAuditor.AuditCiscoIos(config).Findings.Single(f => f.Rule == "SSH version 2 only").Passed);
+    }
+
     [Fact]
     public void Ubuntu_default_sshd_config_shows_typical_gaps()
     {

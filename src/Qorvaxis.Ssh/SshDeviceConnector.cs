@@ -194,7 +194,30 @@ public sealed partial class SshDeviceConnector : IDeviceConnector
         string output = shell.Expect(EndOfRunningConfig(), ShowRunTimeout)
             ?? throw new DeviceConnectionException("show running-config did not finish in time.");
 
-        return CleanCiscoOutput(output);
+        string config = CleanCiscoOutput(output);
+        string sshStatus = ReadCiscoSshStatus(shell);
+        return sshStatus.Length == 0 ? config : $"{HardeningAuditor.CiscoSshStatusPrefix}{sshStatus}\n{config}";
+    }
+
+    /// <summary>
+    /// Returns the "SSH Enabled - version x.y" line of "show ip ssh", or empty if it can't be read.
+    /// Newer IOS-XE hides "ip ssh version 2" from the running-config, so the audit needs the live answer.
+    /// </summary>
+    private string ReadCiscoSshStatus(ShellStream shell)
+    {
+        shell.WriteLine("show ip ssh");
+        string? output = shell.Expect(CiscoPrompt(), Timeout);
+        if (output is null)
+        {
+            return string.Empty;
+        }
+
+        return AnsiEscape().Replace(output, string.Empty)
+            .Replace("\r", string.Empty)
+            .Split('\n')
+            .Select(l => l.Trim())
+            .FirstOrDefault(l => l.StartsWith("SSH Enabled", StringComparison.Ordinal) || l.StartsWith("SSH Disabled", StringComparison.Ordinal))
+            ?? string.Empty;
     }
 
     private static string CleanCiscoOutput(string output)

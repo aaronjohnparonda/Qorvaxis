@@ -37,6 +37,13 @@ public static partial class HardeningAuditor
     [GeneratedRegex(@"^\s*exec-timeout\s+0(\s+0)?\s*$", RegexOptions.Multiline)]
     private static partial Regex CiscoNoTimeoutPattern();
 
+    /// <summary>The line Qorvaxis adds to Cisco backups with the result of "show ip ssh".</summary>
+    public const string CiscoSshStatusPrefix = "! Qorvaxis: show ip ssh -> ";
+
+    // "version 2.0" only: "version 1.99" means both v1 and v2 are accepted.
+    [GeneratedRegex(@"^! Qorvaxis: show ip ssh -> SSH Enabled - version 2\.0\s*$")]
+    private static partial Regex CiscoSshV2StatusPattern();
+
     public static AuditReport AuditCiscoIos(string config)
     {
         List<string> lines = ConfigDiff.Normalize(config).ToList();
@@ -52,10 +59,20 @@ public static partial class HardeningAuditor
 
         bool hasUserWithPassword = CiscoUserPasswordPattern().IsMatch(string.Join('\n', lines));
 
+        // SSH version: older IOS shows "ip ssh version 2"; newer IOS-XE removed SSHv1 and hides
+        // that line, so Qorvaxis also records the device's own "show ip ssh" answer in the backup.
+        bool sshV1Configured = Has("ip ssh version 1");
+        bool sshV2Configured = Has("ip ssh version 2");
+        bool sshV2Reported = lines.Any(l => CiscoSshV2StatusPattern().IsMatch(l));
+        bool sshV2Only = !sshV1Configured && (sshV2Configured || sshV2Reported);
+
         return new AuditReport(
         [
-            new("SSH version 2 only", Has("ip ssh version 2"),
-                Has("ip ssh version 2") ? "ip ssh version 2 is set." : "SSH version 1 may still be accepted.",
+            new("SSH version 2 only", sshV2Only,
+                sshV1Configured ? "ip ssh version 1 is configured." :
+                sshV2Configured ? "ip ssh version 2 is set." :
+                sshV2Reported ? "The device reports SSH version 2.0 only (show ip ssh). Newer IOS-XE hides 'ip ssh version 2' because SSHv1 was removed." :
+                "SSH version 1 may still be accepted.",
                 "ip ssh version 2",
                 "SSHv1 has known cryptographic weaknesses."),
 
